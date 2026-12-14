@@ -15,11 +15,16 @@ Sources:
             counties, snapshots only.
 
 Usage: python3 tools/build_catalog.py [--out catalog/cameras.json] [--only caltrans,nevada,illinois]
-           [--stream-health FILE --stream-check-minutes N]
+           [--stream-health FILE --stream-check-minutes N] [--fallback PUBLISHED]
 
 A full stream check takes over an hour from GitHub's runners, so the scheduled build passes
 --stream-health and a time budget: each run probes the streams checked longest ago, and the
 file carries every stream's last result forward.
+
+When a whole source fails (an error, or no cameras at all), --fallback names the last
+published catalog and that source's cameras are copied from it, so one blocked feed doesn't
+stop the rest of the catalog from updating. In GitHub Actions this also leaves a warning on
+the run.
 """
 
 import argparse
@@ -32,6 +37,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
+CATALOG_VERSION = 1
 USER_AGENT = "camerae-catalog/0.1 (+https://github.com/; route traffic camera viewer)"
 CALTRANS_DISTRICTS = range(1, 13)
 NV_BASE = "https://www.nvroads.com"
@@ -255,24 +261,20 @@ IL_FACING = {"N": "North", "S": "South", "E": "East", "W": "West",
 
 def illinois_cameras():
     rows, offset = [], 0
-    try:
-        while True:
-            params = urllib.parse.urlencode({
-                "where": "1=1", "outFields": "*", "outSR": 4326, "orderByFields": "OBJECTID",
-                "resultOffset": offset, "resultRecordCount": IL_PAGE_SIZE, "f": "json",
-            })
-            page = fetch_json(f"{IL_LAYER}/query?{params}")
-            if "error" in page:
-                raise RuntimeError(page["error"].get("message"))
-            features = page.get("features") or []
-            rows.extend(f["attributes"] for f in features)
-            if len(features) < IL_PAGE_SIZE:
-                break
-            offset += IL_PAGE_SIZE
-            time.sleep(POLITE_DELAY_S)
-    except Exception as exc:  # check_catalog.py refuses to publish a catalog missing Illinois
-        print(f"illinois: {exc}", file=sys.stderr)
-        return []
+    while True:
+        params = urllib.parse.urlencode({
+            "where": "1=1", "outFields": "*", "outSR": 4326, "orderByFields": "OBJECTID",
+            "resultOffset": offset, "resultRecordCount": IL_PAGE_SIZE, "f": "json",
+        })
+        page = fetch_json(f"{IL_LAYER}/query?{params}")
+        if "error" in page:
+            raise RuntimeError(page["error"].get("message"))
+        features = page.get("features") or []
+        rows.extend(f["attributes"] for f in features)
+        if len(features) < IL_PAGE_SIZE:
+            break
+        offset += IL_PAGE_SIZE
+        time.sleep(POLITE_DELAY_S)
     cameras = [c for c in map(illinois_camera, rows) if c]
     print(f"illinois: {len(cameras)}/{len(rows)} views", file=sys.stderr)
     return cameras
@@ -343,6 +345,45 @@ def illinois_refs(highway):
 
 
 # --- main ------------------------------------------------------------------
+
+def warn(message):
+    """Print to stderr, and as a warning annotation on the run when in GitHub Actions."""
+    print(message, file=sys.stderr)
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        print(f"::warning::{message}")
+
+
+def load_fallback(path):
+    """The previously published catalog's cameras, grouped by source; {} if unusable."""
+    if not path or not os.path.exists(path):
+        return {}
+    with open(path) as f:
+        catalog = json.load(f)
+    if catalog.get("version") != CATALOG_VERSION:
+        warn(f"fallback: {path} is catalog version {catalog.get('version')}, not {CATALOG_VERSION}; ignoring it")
+        return {}
+    by_source = {}
+    for cam in catalog["cameras"]:
+        by_source.setdefault(cam["source"], []).append(cam)
+    return by_source
+
+
+def fetch_source(source_id, fallback):
+    """One source's cameras, or its last published ones if it fails outright."""
+    try:
+        cameras = ADAPTERS[source_id]()
+        problem = None if cameras else "no cameras"
+    except Exception as exc:
+        cameras, problem = [], f"{type(exc).__name__}: {exc}"
+    if not problem:
+        return cameras
+    kept = fallback.get(source_id, [])
+    if kept:
+        warn(f"{source_id}: {problem}; keeping its {len(kept)} cameras from the last published catalog")
+    else:
+        warn(f"{source_id}: {problem}; no published cameras to fall back on")
+    return kept
+
 
 ADAPTERS = {"caltrans": caltrans_cameras, "nevada": nevada_cameras, "illinois": illinois_cameras}
 
@@ -433,12 +474,15 @@ def main():
                         help="read and update each stream's last check result in FILE")
     parser.add_argument("--stream-check-minutes", type=float, metavar="N",
                         help="start no new stream probe after N minutes")
+    parser.add_argument("--fallback", metavar="PUBLISHED",
+                        help="the last published catalog, to copy a failed source's cameras from")
     args = parser.parse_args()
 
     wanted = args.only.split(",") if args.only else list(ADAPTERS)
+    fallback = load_fallback(args.fallback)
     cameras = []
     for source_id in wanted:
-        cameras.extend(ADAPTERS[source_id]())
+        cameras.extend(fetch_source(source_id, fallback))
 
     # Drop exact duplicate streams (the same feed listed twice).
     seen, unique = set(), []
@@ -460,7 +504,7 @@ def main():
                 json.dump(health, f, indent=0, sort_keys=True)
 
     catalog = {
-        "version": 1,
+        "version": CATALOG_VERSION,
         "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "sources": [{"id": s, **SOURCES[s]} for s in wanted],
         "cameras": unique,

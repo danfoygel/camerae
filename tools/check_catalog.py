@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Refuse to publish a catalog that lost a big share of a source's cameras.
 
-The builder skips a district or source whose feed fails, so one bad feed doesn't sink a
-local run. In the scheduled build that would push a hole in coverage to every phone, so the
-workflow runs this first and keeps the published copy when it fails.
+The builder skips a Caltrans district whose feed fails, and a source that fails outright
+when it has no published copy to fall back on, so one bad feed doesn't sink a local run. In
+the scheduled build that would push a hole in coverage to every phone, so the workflow runs
+this first and keeps the published copy when it fails.
 
 Usage: python3 tools/check_catalog.py NEW [PUBLISHED] [--max-drop 0.2]
 Exits 1 if any source in PUBLISHED shrank by more than --max-drop in NEW, or is missing.
