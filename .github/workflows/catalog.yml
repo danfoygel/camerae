@@ -41,12 +41,15 @@ jobs:
 
       # A full stream check takes over an hour from here, so each run probes for 15 minutes,
       # oldest-checked streams first; stream-health.json carries the rest forward.
+      # A source that fails outright keeps its published cameras (--fallback) and leaves a
+      # warning on the run: nvroads.com has answered GitHub's runners with 403 since Dec 2026.
       - name: Build
         env:
           NV511_API_KEY: ${{ secrets.NV511_API_KEY }}
         run: >-
           python3 tools/build_catalog.py --out build/cameras.json
           --stream-health published/stream-health.json --stream-check-minutes 15
+          --fallback published/v1/cameras.json
 
       - name: Publish
         run: |
