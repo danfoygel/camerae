@@ -25,6 +25,9 @@ struct CameraeApp: App {
                 .sheet(isPresented: $access.isPaywallPresented) {
                     PaywallView().environment(access)
                 }
+                #if DEBUG
+                .modifier(BugReportsRoot(catalog: catalog, access: access))
+                #endif
                 .task { await catalog.load() }
                 .task { await access.refreshSubscription() }
         }

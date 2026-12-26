@@ -141,6 +141,28 @@ open Camerae.xcodeproj
 Development shortcut: launch with `-from "San Francisco, CA" -to "Reno, NV"` to plan a trip at
 startup (Xcode scheme → Arguments, or `xcrun simctl launch <device> com.camerae.app -from … -to …`).
 
+## Bug reports
+
+Debug builds have a bug button (a ladybug) on every screen. It opens a form with a picture of the screen, and files what's
+sent as an issue in the private `danfoygel/camerae-bugs`, using [BugFiler](https://github.com/danfoygel/bugfiler).
+Release builds, so the App Store and TestFlight, have no button, token or BugFiler code.
+
+- **In the code**: `App/BugReports.swift`. A new screen gets `.reportsBugs()` next to its `navigationTitle`, or a
+  `BugReportButton` if it has no navigation bar. Reports include the catalog's date, the trial or subscription, and
+  whether location is allowed, but never a place, apart from what the picture shows.
+- **The token**: a fine-grained GitHub token for `danfoygel/camerae-bugs` only, with Issues: Read and write. Store it
+  once in the Mac's keychain with the command below, and `tools/bug-reports-build.sh` puts it in Debug builds. Without
+  it, the app still builds and reports wait on the device.
+
+  ```bash
+  security add-generic-password -U -a "$USER" -s camerae-bug-reports -w
+  ```
+- **Building**: BugFiler is a private package, so resolving packages needs a GitHub login that can read it, for Release
+  builds too.
+- **Keeping it out of Release**: `EXCLUDED_SOURCE_FILE_NAMES` in `project.yml`. `tools/check_release_build.sh` checks a
+  built app.
+- **Screenshots**: launch with `-hideBugButton YES` to hide the button.
+
 ## Data sources and caveats
 
 - **Caltrans CWWP2** (`cwwp2.dot.ca.gov/data/d{N}/cctv/cctvStatusD{NN}.json`): keyless, with
