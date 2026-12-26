@@ -27,6 +27,7 @@ App (SwiftUI, iOS 18+)
   FullScreenCamera  the open camera in landscape; the only time the app leaves portrait
                 (LandscapeAllowed), swipes step through the route or the site's views
   CameraRow     snapshot that refreshes only while on screen; tap to expand; OFFLINE badge
+  RouteTraffic  estimated traffic speed at each camera on screen, from MapKit drive times
   FeedHealth    cameras whose latest snapshot was a DOT "unavailable" image
   LivePlayback  one shared AVPlayer that moves to the selected camera
   VideoAccess   Camerae Live subscription (StoreKit 2) and the 72-hour free trial; gates video
@@ -36,6 +37,7 @@ CamCore (Swift package, no UIKit/MapKit)
   RouteMatcher  grid-indexed corridor search → projection for distance along the route →
                 road-name filters → ordered list with distance and ETA
   RoadRef       parses "I-80", "I80", "US50", "CA-99 N", "IL 53", "Hwy 50", "215 WB …"
+  TrafficReading  the stretch of route around a camera, its speed and congestion level
   VideoTrial    the trial's phases: not started, running until start + 72 h, ended
   PlaceholderDetector  16×12 thumbnail compared against the stock error images in
                 Resources/Placeholders (the DOTs and counties send these as normal 200 OK images)
@@ -64,6 +66,22 @@ streams directly. Native apps aren't subject to browser CORS rules.
   from the name ("Looking North", "East View", `T256E --`, "- North", "(N)"). The view looking
   the way the route travels is shown first; unlabeled views rank above ones known to look back.
   The other views are a tap away in the expanded row.
+
+### Traffic speeds
+
+MapKit draws traffic but has no API for reading it. `RouteTraffic` instead asks for the drive
+time over the 2 km of route around each camera (`MKDirections.calculateETA`) and shows it as a
+speed on the camera's row, with a colored ring on its pin.
+
+- **Clear, Slow or Heavy** compares the speed with the same drive at 3 a.m.: at least 75% of it is
+  clear, at least 45% slow, less is heavy. A street that's always slow isn't flagged.
+- **It's an average**, so a short jam is diluted.
+- A drive whose distance is more than 5% off the stretch was a detour (an endpoint landed on
+  another road). It's retried over 3 km, then left without a speed.
+- MapKit starts refusing requests at about 50 a minute, so only rows on screen load, at most 30
+  requests a minute, and refresh every 5 minutes. Off screen they aren't refreshed, and any speed
+  disappears once it's 10 minutes old. Apple's terms don't allow storing map data or
+  fetching it in bulk: speeds stay in memory and appear only beside the route's map.
 
 ### The catalog
 

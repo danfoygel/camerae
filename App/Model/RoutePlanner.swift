@@ -7,6 +7,7 @@ struct PlannedRoute: Identifiable {
     struct Option: Identifiable {
         let id: Int
         let route: MKRoute
+        let geometry: RouteGeometry
         let sites: [RouteSite]
     }
 
@@ -48,7 +49,8 @@ enum RoutePlanner {
         let routes = try await MKDirections(request: request).calculate().routes
         guard !routes.isEmpty else { throw PlanError.noRoute }
         let options = routes.enumerated().map { index, route in
-            PlannedRoute.Option(id: index, route: route, sites: matcher.sites(along: geometry(of: route)))
+            let geometry = geometry(of: route)
+            return PlannedRoute.Option(id: index, route: route, geometry: geometry, sites: matcher.sites(along: geometry))
         }
         return PlannedRoute(from: from.title, to: to.title, options: options,
                             places: [(from, source), (to, destination)].compactMap { endpoint, item in
