@@ -11,6 +11,7 @@ struct CameraRow: View {
     /// The view shown for this site.
     let view: RouteCamera
     let number: Int
+    let traffic: TrafficReading?
     let isSelected: Bool
     let onTap: () -> Void
     let onChooseView: (String) -> Void
@@ -48,7 +49,7 @@ struct CameraRow: View {
     }
 
     private var details: some View {
-        RouteCameraDetails(site: site, view: view, number: number)
+        RouteCameraDetails(site: site, view: view, number: number, traffic: traffic)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -83,6 +84,7 @@ struct RouteCameraDetails: View {
     let site: RouteSite
     let view: RouteCamera
     let number: Int
+    let traffic: TrafficReading?
 
     @Environment(FeedHealth.self) private var health
     @Environment(LivePlayback.self) private var playback
@@ -114,6 +116,7 @@ struct RouteCameraDetails: View {
                 }
                 Text(direction).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
+            if let traffic { TrafficLabel(reading: traffic) }
         }
     }
 
@@ -130,6 +133,42 @@ struct RouteCameraDetails: View {
         case .behind: "Looking back"
         case .side: "Looking \(view.viewCompass ?? "")"
         case nil: "Heading \(view.travelCompass)"
+        }
+    }
+}
+
+/// The estimated traffic speed at a camera: "~36 mph · Slow".
+struct TrafficLabel: View {
+    let reading: TrafficReading
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "car.fill").foregroundStyle(reading.congestion?.color ?? .secondary)
+            Text(["~\(reading.milesPerHour) mph", reading.congestion?.label].compactMap { $0 }.joined(separator: " · "))
+        }
+        .font(.caption.weight(.medium))
+        .lineLimit(1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Traffic")
+        .accessibilityValue(["about \(reading.milesPerHour) miles per hour", reading.congestion?.label]
+            .compactMap { $0 }.joined(separator: ", "))
+    }
+}
+
+extension TrafficReading.Congestion {
+    var label: String {
+        switch self {
+        case .clear: "Clear"
+        case .slow: "Slow"
+        case .heavy: "Heavy"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .clear: .green
+        case .slow: .orange
+        case .heavy: .red
         }
     }
 }
