@@ -68,8 +68,9 @@ streams directly. Native apps aren't subject to browser CORS rules.
 ### The catalog
 
 The Catalog workflow rebuilds the catalog daily (and on a push to main that touches the
-builder), then publishes it to the public `danfoygel/camerae-catalog` repo, because this repo
-is private and the app can't read it. The app downloads
+builder), then publishes it to the public `danfoygel/camerae-catalog` repo. The catalog has
+its own repo so each publish can be a single force-pushed commit with stable `v<N>/` paths,
+kept apart from the code history. The app downloads
 `raw.githubusercontent.com/danfoygel/camerae-catalog/main/v1/cameras.json` (about 185 KB
 gzipped) with an ETag, caches it, and switches to it when it's newer than what it has.
 
