@@ -176,8 +176,8 @@ def facing(side, view):
     return (side["bearing"] if view["near_lanes"] == "right" else (side["bearing"] + 180) % 360), "answered"
 
 
-def sun_azimuth(lat, lon, when):
-    """Degrees from north, good to about a degree, or None when the sun is down; when is a Unix time."""
+def sun_position(lat, lon, when):
+    """(degrees from north, degrees above the horizon), good to about a degree; when is a Unix time."""
     days = when / 86400 + 2440587.5 - 2451545
     g = math.radians(357.529 + 0.98560028 * days)
     ecliptic = math.radians(280.459 + 0.98564736 * days + 1.915 * math.sin(g) + 0.02 * math.sin(2 * g))
@@ -186,9 +186,9 @@ def sun_azimuth(lat, lon, when):
     dec = math.asin(math.sin(tilt) * math.sin(ecliptic))
     hour = math.radians((280.46062 + 360.98564737 * days + lon) % 360) - ra
     phi = math.radians(lat)
-    if math.sin(phi) * math.sin(dec) + math.cos(phi) * math.cos(dec) * math.cos(hour) <= 0:
-        return None
-    return math.degrees(math.atan2(-math.sin(hour), math.tan(dec) * math.cos(phi) - math.sin(phi) * math.cos(hour))) % 360
+    height = math.asin(math.sin(phi) * math.sin(dec) + math.cos(phi) * math.cos(dec) * math.cos(hour))
+    azimuth = math.degrees(math.atan2(-math.sin(hour), math.tan(dec) * math.cos(phi) - math.sin(phi) * math.cos(hour))) % 360
+    return azimuth, math.degrees(height)
 
 
 def report_checks(results, sides, views, work):
@@ -205,8 +205,8 @@ def report_checks(results, sides, views, work):
         if bearing is None or sun == "unclear":
             continue
         taken = os.path.getmtime(os.path.join(work, "snapshots", c["id"] + ".img"))
-        azimuth = sun_azimuth(c["lat"], c["lon"], taken)
-        if azimuth is None:
+        azimuth, height = sun_position(c["lat"], c["lon"], taken)
+        if height <= 0:
             continue
         off = angle(bearing, azimuth)
         if 60 < off < 120:  # sun to the side: says nothing either way

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Learn which way unlabeled cameras look, a few each day, and record it in facings.json.
 
-The Facings workflow runs this once a day in daylight; tools/build_catalog.py then copies the
-settled facings into the catalog. Each run:
+The Facings workflow runs this several times a day, because GitHub starts scheduled runs hours
+late: whichever runs land in daylight share the day's --cameras, and the rest find nothing to
+do. tools/build_catalog.py then copies the settled facings into the catalog. Each run:
 
 1. Looks up which side of the road some more poles are on (camera_side.py), a few map
    queries at a time, since the public OpenStreetMap server is shared.
-2. Shows Claude a fresh snapshot from --cameras cameras (camera_facing.py) and records each
-   answer. Cameras partway to a settled facing go first, then ones never looked at, then the
+2. Shows Claude a fresh snapshot from cameras where the sun is well up (camera_facing.py) and
+   records each answer. Cameras partway to a settled facing go first, then ones never looked at, then the
    ones looked at longest ago.
 
 A camera gives at most one answer a day. Its facing is settled once its last answers, at
@@ -26,14 +27,24 @@ import json
 import os
 import sys
 import tempfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import camera_facing
 import camera_side
 
 AGREE = 3   # answers, each from a different day, before a facing counts
 KEEP = 5    # answers remembered; one that disagrees must age out of these
+MIN_SUN_HEIGHT = 10  # degrees above the horizon; lower than this, pictures are dim or full of glare
 NOT_LOOKED_UP = "not looked up"
+
+
+def local_day(now):
+    """The date by Pacific standard time. By UTC, one California afternoon would be two days."""
+    return (now - timedelta(hours=8)).date().isoformat()
+
+
+def sunlit(cam, now):
+    return camera_facing.sun_position(cam["lat"], cam["lon"], now.timestamp())[1] >= MIN_SUN_HEIGHT
 
 
 def settled(answers):
@@ -89,15 +100,19 @@ def look_up_sides(facings, cameras, queries):
     print(f"map: {clear} cameras with a clear side, {left} still to look up", file=sys.stderr)
 
 
-def choose(facings, cameras, day, count):
+def choose(facings, cameras, now, daily):
+    """The cameras to look at now, leaving out what earlier runs today used of the daily count."""
+    day = local_day(now)
+    left = daily - sum(e.get("checked") == day for e in facings.values())
+
     def rank(cam):
         entry = facings[cam["id"]]
         partway = 0 < len(entry.get("answers", [])) < AGREE
         return (0 if partway else 1 if "checked" not in entry else 2, entry.get("checked", ""), cam["id"])
 
     ready = [c for c in cameras if facings[c["id"]]["side"]["status"] == "clear"
-             and facings[c["id"]].get("checked", "") < day]
-    return sorted(ready, key=rank)[:count]
+             and facings[c["id"]].get("checked", "") < day and sunlit(c, now)]
+    return sorted(ready, key=rank)[:max(left, 0)]
 
 
 def save(facings, path):
@@ -141,7 +156,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--catalog", required=True)
     ap.add_argument("--facings", required=True, help="read and updated in place; created if missing")
-    ap.add_argument("--cameras", type=int, default=150, help="snapshots to look at in this run")
+    ap.add_argument("--cameras", type=int, default=150, help="snapshots to look at per day, over all runs")
     ap.add_argument("--map-queries", type=int, default=8)
     ap.add_argument("--model", default="claude-opus-5-6")
     args = ap.parse_args()
@@ -154,11 +169,11 @@ def main():
         with open(args.facings) as f:
             facings = json.load(f)
 
-    day = datetime.now(timezone.utc).date().isoformat()
+    now = datetime.now(timezone.utc)
     sync(facings, cameras)
     look_up_sides(facings, cameras, args.map_queries)
     save(facings, args.facings)
-    worked, calls = look(facings, choose(facings, cameras, day, args.cameras), day, args.model, args.facings)
+    worked, calls = look(facings, choose(facings, cameras, now, args.cameras), local_day(now), args.model, args.facings)
     save(facings, args.facings)
     print(f"{sum('facing' in e for e in facings.values())} settled facings", file=sys.stderr)
     if calls and not worked:
