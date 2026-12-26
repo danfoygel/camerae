@@ -57,6 +57,7 @@ struct HomePicker: View {
                 }
             }
             .navigationTitle("Set Home")
+            .reportsBugs()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

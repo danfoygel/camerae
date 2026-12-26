@@ -74,6 +74,7 @@ struct SearchView: View {
             }
         }
         .navigationTitle("Plan a Route")
+        .reportsBugs()
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $planned) { RouteView(plan: $0) }
         .sheet(isPresented: $isEditingHome) { HomePicker(home: home, recents: recents) }

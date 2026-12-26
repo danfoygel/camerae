@@ -51,6 +51,7 @@ struct NearbyMapView: View {
                 }
                 .accessibilityHidden(isFullScreen)
                 .overlay { if isFullScreen { fullScreenCamera } }
+                .overlay(alignment: .topTrailing) { BugReportButton(isShown: isFullScreen).padding(.top, 12) }
                 // The selection outlives pushing the planner, which stays portrait.
                 .landscapeAllowed(selected != nil && path.isEmpty)
                 .toolbar(.hidden, for: .navigationBar)
@@ -122,6 +123,7 @@ struct NearbyMapView: View {
             }
             .buttonStyle(.plain)
             if !access.isSubscribed { upgrade }
+            BugReportButton()
         }
         .padding(.horizontal).padding(.top, 4)
     }

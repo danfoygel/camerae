@@ -50,9 +50,11 @@ struct RouteView: View {
         }
         .accessibilityHidden(isFullScreen)
         .overlay { if isFullScreen { fullScreenCamera } }
+        .overlay(alignment: .topTrailing) { BugReportButton(isShown: isFullScreen).padding(.top, 12) }
         .toolbar(isFullScreen ? .hidden : .automatic, for: .navigationBar)
         .landscapeAllowed(selectedView != nil)
         .navigationTitle(plan.to)
+        .reportsBugs()
         .navigationBarTitleDisplayMode(.inline)
         // Horizontal swipes on the expanded camera step through cameras; don't let them pop the screen.
         .swipeBackDisabled()

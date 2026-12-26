@@ -1,6 +1,7 @@
 # Rebuilds the camera catalog and publishes it to the public danfoygel/camerae-catalog repo,
-# where the app downloads it from raw.githubusercontent.com. This repo is private, so the app
-# can't read it directly.
+# where the app downloads it from raw.githubusercontent.com. The catalog has its own repo so
+# each publish can be a single force-pushed commit with stable v<N>/ paths, kept apart from
+# the code history.
 #
 # Setup: a deploy key with write access on camerae-catalog, its private half stored here as
 # the CATALOG_DEPLOY_KEY secret. NV511_API_KEY is optional (see tools/build_catalog.py).

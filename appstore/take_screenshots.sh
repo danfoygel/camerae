@@ -19,7 +19,7 @@ xcrun simctl location "$DEVICE" set 37.7749,-122.4194
 rm -f "$OUT"/0*.png "$OUT"/6.3-inch/0*.png
 
 # A fresh trial, so pressing play starts live video.
-xcrun simctl launch --terminate-running-process "$DEVICE" com.danfoygel.camerae -resetVideoTrial YES >/dev/null
+xcrun simctl launch --terminate-running-process "$DEVICE" com.danfoygel.camerae -resetVideoTrial YES -hideBugButton YES >/dev/null
 sleep 8
 # Launch opens on the map of nearby cameras.
 xcrun simctl io "$DEVICE" screenshot "$OUT/01-map.png"
@@ -29,7 +29,7 @@ read
 xcrun simctl io "$DEVICE" screenshot "$OUT/02-map-live.png"
 
 xcrun simctl launch --terminate-running-process "$DEVICE" com.danfoygel.camerae \
-  -from "San Francisco, CA" -to "Reno, NV" -paywall YES >/dev/null
+  -from "San Francisco, CA" -to "Reno, NV" -paywall YES -hideBugButton YES >/dev/null
 sleep 14
 xcrun simctl io "$DEVICE" screenshot "$OUT/03-route.png"
 

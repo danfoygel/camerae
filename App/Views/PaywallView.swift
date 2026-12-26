@@ -27,6 +27,7 @@ struct PaywallView: View {
             }
             await access.refreshSubscription()
         }
+        .overlay(alignment: .topLeading) { BugReportButton().padding() }
         // Covers restores and purchases that finish outside this view, too.
         .onChange(of: access.isSubscribed) {
             if access.isSubscribed { dismiss() }
