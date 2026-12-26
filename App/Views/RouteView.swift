@@ -8,6 +8,7 @@ struct RouteView: View {
     @Environment(CatalogStore.self) private var catalog
     @Environment(LivePlayback.self) private var playback
     @Environment(VideoAccess.self) private var access
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var optionID = 0
     /// The expanded site.
     @State private var selectedID: String?
@@ -31,6 +32,9 @@ struct RouteView: View {
         sites.first { $0.id == selectedID }.map(view(of:))
     }
 
+    /// Held sideways with a camera open: the camera covers the whole screen.
+    private var isFullScreen: Bool { verticalSizeClass == .compact && selectedView != nil }
+
     /// Stable 1-based numbers in route order, shared by map pins and rows.
     private var numbers: [String: Int] {
         Dictionary(uniqueKeysWithValues: option.sites.enumerated().map { ($1.id, $0 + 1) })
@@ -44,6 +48,10 @@ struct RouteView: View {
             Divider()
             cameraList
         }
+        .accessibilityHidden(isFullScreen)
+        .overlay { if isFullScreen { fullScreenCamera } }
+        .toolbar(isFullScreen ? .hidden : .automatic, for: .navigationBar)
+        .landscapeAllowed(selectedView != nil)
         .navigationTitle(plan.to)
         .navigationBarTitleDisplayMode(.inline)
         // Horizontal swipes on the expanded camera step through cameras; don't let them pop the screen.
@@ -65,6 +73,19 @@ struct RouteView: View {
         .onDisappear { playback.stop() }
         // For the blue dot; a no-op once the user has answered the prompt.
         .task { try? await CurrentLocation.shared.ensureAuthorized() }
+    }
+
+    @ViewBuilder private var fullScreenCamera: some View {
+        if let site = sites.first(where: { $0.id == selectedID }) {
+            let view = view(of: site)
+            FullScreenCamera(camera: view.camera, onStep: { step(by: $0) }) {
+                RouteCameraDetails(site: site, view: view, number: numbers[site.id] ?? 0)
+            } viewPicker: {
+                if site.views.count > 1 {
+                    RouteViewPicker(site: site, view: view) { chosenViews[site.id] = $0 }
+                }
+            }
+        }
     }
 
     private var routeLines: [RouteLine] {
@@ -155,7 +176,8 @@ struct RouteView: View {
                         CameraRow(site: site,
                                   view: view(of: site),
                                   number: numbers[site.id] ?? 0,
-                                  isSelected: site.id == selectedID,
+                                  // Collapsed behind the full-screen camera, which has the player.
+                                  isSelected: site.id == selectedID && !isFullScreen,
                                   onTap: { select(site.id == selectedID ? nil : site.id) },
                                   onChooseView: { chosenViews[site.id] = $0 },
                                   onStep: { step(by: $0) })
@@ -168,6 +190,11 @@ struct RouteView: View {
             .onChange(of: selectedID) { _, id in
                 guard let id else { return }
                 withAnimation { proxy.scrollTo(id, anchor: .top) }
+            }
+            // Back upright, possibly several swipes later: show the row for the open camera.
+            .onChange(of: isFullScreen) {
+                guard !isFullScreen, let selectedID else { return }
+                proxy.scrollTo(selectedID, anchor: .top)
             }
         }
     }

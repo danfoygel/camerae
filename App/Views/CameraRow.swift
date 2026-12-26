@@ -17,17 +17,7 @@ struct CameraRow: View {
     /// Called with +1 (swiped left: next camera) or -1 (swiped right: previous camera).
     let onStep: (Int) -> Void
 
-    @State private var dragOffset: CGFloat = 0
-
-    @Environment(FeedHealth.self) private var health
-    @Environment(LivePlayback.self) private var playback
-
     private var camera: Camera { view.camera }
-
-    /// A stream that is actually playing outranks a stale error snapshot.
-    private var isOffline: Bool {
-        health.isOffline(camera.id) && !(playback.cameraID == camera.id && playback.status == .playing)
-    }
 
     var body: some View {
         Group {
@@ -36,14 +26,12 @@ struct CameraRow: View {
                 VStack(alignment: .leading, spacing: 10) {
                     ExpandedMedia(camera: camera)
                         .onTapGesture(perform: onTap)
-                    if site.views.count > 1 { viewPicker }
+                    if site.views.count > 1 { RouteViewPicker(site: site, view: view, onChoose: onChooseView) }
                     details
                         .contentShape(.rect)
                         .onTapGesture(perform: onTap)
                 }
-                .offset(x: dragOffset)
-                // Simultaneous so vertical drags still scroll the list.
-                .simultaneousGesture(swipe)
+                .cameraSwipe(onStep: onStep)
             } else {
                 HStack(alignment: .top, spacing: 12) {
                     SnapshotView(camera: camera, refreshSeconds: max(camera.snapshotRefreshSeconds, 60))
@@ -59,8 +47,20 @@ struct CameraRow: View {
         .background(isSelected ? Color.accentColor.opacity(0.08) : .clear)
     }
 
-    private var viewPicker: some View {
-        Picker("View", selection: Binding(get: { view.id }, set: onChooseView)) {
+    private var details: some View {
+        RouteCameraDetails(site: site, view: view, number: number)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Switches between the views at a route site.
+struct RouteViewPicker: View {
+    let site: RouteSite
+    let view: RouteCamera
+    let onChoose: (String) -> Void
+
+    var body: some View {
+        Picker("View", selection: Binding(get: { view.id }, set: onChoose)) {
             ForEach(Array(site.views.enumerated()), id: \.element.id) { index, view in
                 Text(Self.label(view, index: index)).tag(view.id)
             }
@@ -76,25 +76,25 @@ struct CameraRow: View {
         case nil: "View \(index + 1)"
         }
     }
+}
 
-    private var swipe: some Gesture {
-        DragGesture(minimumDistance: 20)
-            .onChanged { value in
-                let t = value.translation
-                // Follow the finger (damped) only for clearly horizontal drags.
-                dragOffset = abs(t.width) > abs(t.height) * 1.5 ? t.width * 0.4 : 0
-            }
-            .onEnded { value in
-                let t = value.translation
-                let flick = value.predictedEndTranslation.width
-                let horizontal = abs(t.width) > abs(t.height) * 1.5
-                withAnimation(.spring(duration: 0.3)) { dragOffset = 0 }
-                guard horizontal, abs(t.width) > 60 || abs(flick) > 200 else { return }
-                onStep(t.width < 0 ? 1 : -1)
-            }
+/// A route camera's number, name, place along the route and status.
+struct RouteCameraDetails: View {
+    let site: RouteSite
+    let view: RouteCamera
+    let number: Int
+
+    @Environment(FeedHealth.self) private var health
+    @Environment(LivePlayback.self) private var playback
+
+    private var camera: Camera { view.camera }
+
+    /// A stream that is actually playing outranks a stale error snapshot.
+    private var isOffline: Bool {
+        health.isOffline(camera.id) && !(playback.cameraID == camera.id && playback.status == .playing)
     }
 
-    private var details: some View {
+    var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("\(number)").font(.caption.bold().monospacedDigit()).foregroundStyle(.secondary)
@@ -115,7 +115,6 @@ struct CameraRow: View {
                 Text(direction).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var metadata: String {
@@ -139,6 +138,8 @@ struct CameraRow: View {
 /// a subscription or a running trial, a live camera shows its snapshot and a play button.
 struct ExpandedMedia: View {
     let camera: Camera
+    /// Fills the space offered, uncropped and without AVKit's controls, instead of a 16:9 card.
+    var fullScreen = false
     @Environment(FeedHealth.self) private var health
     @Environment(LivePlayback.self) private var playback
     @Environment(VideoAccess.self) private var access
@@ -147,12 +148,12 @@ struct ExpandedMedia: View {
         let isActive = playback.cameraID == camera.id
         ZStack {
             // Faster refresh while expanded; also the fallback when video can't play.
-            SnapshotView(camera: camera, refreshSeconds: 30, showsOfflineText: true)
+            SnapshotView(camera: camera, refreshSeconds: 30, showsOfflineText: true, fullScreen: fullScreen)
             if camera.hlsURL != nil {
                 if !access.hasVideo {
                     playButton
                 } else if isActive, playback.status != .failed {
-                    VideoPlayer(player: playback.player)
+                    video
                         .opacity(playback.status == .playing ? 1 : 0)
                         // The player appears under the finger that pressed play; untouchable
                         // while loading, that press can't reach its own pause control.
@@ -163,8 +164,7 @@ struct ExpandedMedia: View {
                 }
             }
         }
-        .aspectRatio(16 / 9, contentMode: .fit)
-        .clipShape(.rect(cornerRadius: 8))
+        .modifier(MediaFrame(fullScreen: fullScreen))
         .overlay(alignment: .topTrailing) {
             if camera.hlsURL != nil, let end = access.trialEndsAt {
                 trialBadge(end: end)
@@ -177,6 +177,15 @@ struct ExpandedMedia: View {
                     .font(.caption2).padding(6)
                     .background(.ultraThinMaterial, in: .rect(cornerRadius: 6)).padding(6)
             }
+        }
+    }
+
+    @ViewBuilder private var video: some View {
+        if fullScreen {
+            // Opaque, so a snapshot of another shape doesn't show around the video.
+            PlayerLayerView(player: playback.player).background(.black)
+        } else {
+            VideoPlayer(player: playback.player)
         }
     }
 
@@ -217,6 +226,21 @@ struct ExpandedMedia: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint("Shows subscription options")
+    }
+}
+
+/// A rounded 16:9 card, or all the space offered.
+private struct MediaFrame: ViewModifier {
+    let fullScreen: Bool
+
+    func body(content: Content) -> some View {
+        if fullScreen {
+            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            content
+                .aspectRatio(16 / 9, contentMode: .fit)
+                .clipShape(.rect(cornerRadius: 8))
+        }
     }
 }
 

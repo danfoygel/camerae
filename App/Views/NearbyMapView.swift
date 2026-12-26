@@ -20,6 +20,7 @@ struct NearbyMapView: View {
     @Environment(CatalogStore.self) private var catalog
     @Environment(LivePlayback.self) private var playback
     @Environment(VideoAccess.self) private var access
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     // The `-from … -to …` development shortcut goes straight to the planner, which runs it.
     @State private var path: [Screen] = UserDefaults.standard.string(forKey: "to") != nil ? [.planner] : []
     @State private var position: MapCameraPosition = .camera(Self.unitedStates)
@@ -32,12 +33,15 @@ struct NearbyMapView: View {
     @State private var site: [Camera] = []
     @State private var selected: Camera?
 
+    /// Held sideways with a camera open: the camera covers the whole screen.
+    private var isFullScreen: Bool { verticalSizeClass == .compact && selected != nil }
+
     var body: some View {
         NavigationStack(path: $path) {
             map
                 .safeAreaInset(edge: .top) { whereTo }
                 .safeAreaInset(edge: .bottom) {
-                    if let selected {
+                    if let selected, !isFullScreen {
                         NearbyCameraCard(camera: selected, site: site,
                                          onChoose: { self.selected = $0 },
                                          onClose: { select(nil) })
@@ -45,6 +49,10 @@ struct NearbyMapView: View {
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                 }
+                .accessibilityHidden(isFullScreen)
+                .overlay { if isFullScreen { fullScreenCamera } }
+                // The selection outlives pushing the planner, which stays portrait.
+                .landscapeAllowed(selected != nil && path.isEmpty)
                 .toolbar(.hidden, for: .navigationBar)
                 .navigationTitle("Map")
                 .navigationDestination(for: Screen.self) { _ in SearchView() }
@@ -61,6 +69,16 @@ struct NearbyMapView: View {
         .task {
             showCoverage()
             await centerOnUser()
+        }
+    }
+
+    @ViewBuilder private var fullScreenCamera: some View {
+        if let selected {
+            FullScreenCamera(camera: selected, onStep: { step(by: $0) }) {
+                NearbyCameraDetails(camera: selected)
+            } viewPicker: {
+                if site.count > 1 { NearbyViewPicker(camera: selected, site: site) { self.selected = $0 } }
+            }
         }
     }
 
@@ -179,6 +197,13 @@ struct NearbyMapView: View {
         }
     }
 
+    /// Moves to the neighboring view at the tapped site, stopping at either end.
+    private func step(by offset: Int) {
+        guard let index = site.firstIndex(where: { $0.id == selected?.id }),
+              site.indices.contains(index + offset) else { return }
+        selected = site[index + offset]
+    }
+
     /// Plays the selected camera when live video is unlocked; otherwise its card shows the
     /// snapshot and a play button.
     private func updatePlayback() {
@@ -214,34 +239,12 @@ private struct NearbyCameraCard: View {
     let onChoose: (Camera) -> Void
     let onClose: () -> Void
 
-    @Environment(FeedHealth.self) private var health
-    @Environment(LivePlayback.self) private var playback
-
-    /// A stream that is actually playing outranks a stale error snapshot.
-    private var isOffline: Bool {
-        health.isOffline(camera.id) && !(playback.cameraID == camera.id && playback.status == .playing)
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             ExpandedMedia(camera: camera)
-            if site.count > 1 { viewPicker }
+            if site.count > 1 { NearbyViewPicker(camera: camera, site: site, onChoose: onChoose) }
             HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(camera.displayName).font(.subheadline.weight(.semibold)).lineLimit(2)
-                    HStack(spacing: 6) {
-                        if isOffline {
-                            Badge(text: "OFFLINE", color: .orange)
-                        } else if camera.hlsURL != nil {
-                            Badge(text: "LIVE", color: .red)
-                        } else {
-                            Badge(text: "SNAPSHOT", color: .gray)
-                        }
-                        if let place = camera.place {
-                            Text(place).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                    }
-                }
+                NearbyCameraDetails(camera: camera)
                 Spacer()
                 Button(action: onClose) {
                     Image(systemName: "xmark.circle.fill")
@@ -256,8 +259,46 @@ private struct NearbyCameraCard: View {
         .background(.regularMaterial, in: .rect(cornerRadius: 16))
         .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
     }
+}
 
-    private var viewPicker: some View {
+/// A nearby camera's name, status and place.
+private struct NearbyCameraDetails: View {
+    let camera: Camera
+
+    @Environment(FeedHealth.self) private var health
+    @Environment(LivePlayback.self) private var playback
+
+    /// A stream that is actually playing outranks a stale error snapshot.
+    private var isOffline: Bool {
+        health.isOffline(camera.id) && !(playback.cameraID == camera.id && playback.status == .playing)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(camera.displayName).font(.subheadline.weight(.semibold)).lineLimit(2)
+            HStack(spacing: 6) {
+                if isOffline {
+                    Badge(text: "OFFLINE", color: .orange)
+                } else if camera.hlsURL != nil {
+                    Badge(text: "LIVE", color: .red)
+                } else {
+                    Badge(text: "SNAPSHOT", color: .gray)
+                }
+                if let place = camera.place {
+                    Text(place).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+        }
+    }
+}
+
+/// Switches between the views at a tapped site.
+private struct NearbyViewPicker: View {
+    let camera: Camera
+    let site: [Camera]
+    let onChoose: (Camera) -> Void
+
+    var body: some View {
         Picker("View", selection: Binding(get: { camera }, set: onChoose)) {
             ForEach(Array(site.enumerated()), id: \.element.id) { index, view in
                 Text(view.viewCompass.map { "Looking \($0)" } ?? "View \(index + 1)").tag(view)
