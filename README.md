@@ -183,6 +183,19 @@ Release builds, so the App Store and TestFlight, have no button, token or BugFil
   built app.
 - **Screenshots**: launch with `-hideBugButton YES` to hide the button.
 
+## Vehicle boxes
+
+Debug builds can draw boxes around the cars, buses and trucks in live video: tap the car button on a playing video.
+It's off until then, remembers your choice, and `-vehicleBoxes YES` turns it on at launch. Release builds have no
+button or model, which `tools/check_release_build.sh` checks.
+
+- **On the device**: `App/VehicleBoxes` reads up to 15 frames a second from the player and runs them through RF-DETR
+  Nano on the Neural Engine. No picture leaves the phone. The simulator uses the Mac's processor, about 0.1 s a frame.
+- **Following**: `VehicleBoxes` in CamCore works out how each box moves and draws it where the vehicle should be in the
+  frame on screen, since finding vehicles takes longer than a frame. A vehicle gets its box the second time it's seen.
+- **What it misses**: many distant cars and those packed together in heavy traffic. Tested only on daytime video.
+- **The model**: `VehicleDetector.mlpackage` (27 MB, Apache 2.0) comes from `App/VehicleBoxes/convert_model.py`.
+
 ## Data sources and caveats
 
 - **Caltrans CWWP2** (`cwwp2.dot.ca.gov/data/d{N}/cctv/cctvStatusD{NN}.json`): keyless, with

@@ -17,6 +17,8 @@ targets:
     platform: iOS
     sources:
       - path: App
+        excludes:
+          - VehicleBoxes/convert_model.py
       - path: catalog/cameras.json
         buildPhase: resources
     dependencies:
@@ -36,10 +38,13 @@ targets:
       configs:
         Release:
           # Keeps BugFiler's code and bundles out of the App Store build: `#if DEBUG` alone leaves it linked.
-          EXCLUDED_SOURCE_FILE_NAMES: "$(inherited) BugFilerUI BugFilerUI.o BugFilerCore.o BugFiler_*.bundle"
+          # The vehicle detector's model is for Debug builds only too.
+          EXCLUDED_SOURCE_FILE_NAMES: "$(inherited) BugFilerUI BugFilerUI.o BugFilerCore.o BugFiler_*.bundle VehicleDetector.mlpackage VehicleDetector-LICENSE.txt"
       base:
         # The bug reports script runs git, reads the keychain and edits the built Info.plist.
         ENABLE_USER_SCRIPT_SANDBOXING: NO
+        # VehicleDetector.swift loads the model itself.
+        COREML_CODEGEN_LANGUAGE: None
         PRODUCT_BUNDLE_IDENTIFIER: com.danfoygel.camerae
         DEVELOPMENT_TEAM: ZVU48K8YCD
         MARKETING_VERSION: "1.3"
