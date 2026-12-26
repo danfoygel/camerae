@@ -17,6 +17,8 @@ struct RouteView: View {
     @State private var chosenViews: [String: String] = [:]
     @State private var liveOnly = false
     @State private var position: MapCameraPosition = .automatic
+    /// The chosen route's edges, drawn for the map's current zoom.
+    @State private var casing: RouteCasing?
 
     private var option: PlannedRoute.Option { plan.options[optionID] }
 
@@ -114,9 +116,20 @@ struct RouteView: View {
                 // bands that let the map's own traffic coloring show through on the road beneath.
                 ForEach(routeLines) { line in
                     MapPolyline(line.option.route.polyline)
-                        .stroke(line.selected ? .blue.opacity(0.35) : .gray.opacity(0.3),
-                                style: StrokeStyle(lineWidth: line.selected ? 11 : 7, lineCap: .round, lineJoin: .round))
+                        .stroke(line.selected ? .blue.opacity(0.35) : .gray.opacity(0.2),
+                                style: StrokeStyle(lineWidth: line.selected ? 2 * RouteCasing.offset : 7,
+                                                   lineCap: .round, lineJoin: .round))
                         .mapOverlayLevel(level: .aboveRoads)
+                }
+                // Solid edges make the chosen route stand out from the map and its traffic. A wider
+                // line under the band would show through it and hide the traffic.
+                if let casing, casing.option == optionID {
+                    ForEach([casing]) { casing in
+                        MapPolyline(points: casing.points)
+                            .stroke(.blue, style: StrokeStyle(lineWidth: RouteCasing.lineWidth,
+                                                              lineCap: .round, lineJoin: .round))
+                            .mapOverlayLevel(level: .aboveRoads)
+                    }
                 }
                 ForEach(sites) { site in
                     Annotation("", coordinate: view(of: site).camera.clLocation, anchor: .center) {
@@ -136,6 +149,8 @@ struct RouteView: View {
             .onTapGesture { point in
                 if let tapped = alternative(near: point, proxy: proxy) { choose(tapped) }
             }
+            .onMapCameraChange(frequency: .continuous) { updateCasing(proxy) }
+            .onChange(of: optionID) { updateCasing(proxy) }
         }
         .overlay(alignment: .bottomTrailing) {
             Button { withAnimation { position = .automatic } } label: {
@@ -249,6 +264,17 @@ struct RouteView: View {
         withAnimation { position = .automatic }
     }
 
+    /// Redraws the chosen route's edges when the zoom has changed enough to move them off its band.
+    private func updateCasing(_ proxy: MapProxy) {
+        // Across the middle of the map, which is at least this big on every iPhone.
+        guard let a = proxy.convert(CGPoint(x: 100, y: 120), from: .local).map(MKMapPoint.init),
+              let b = proxy.convert(CGPoint(x: 200, y: 120), from: .local).map(MKMapPoint.init) else { return }
+        let scale = hypot(b.x - a.x, b.y - a.y) / 100
+        guard scale > 0 else { return }
+        if let casing, casing.option == optionID, abs(log2(scale / casing.scale)) < 0.15 { return }
+        casing = RouteCasing(option: option, scale: scale)
+    }
+
     /// The unselected route whose line passes within a finger's width of a map tap, if any.
     private func alternative(near point: CGPoint, proxy: MapProxy) -> Int? {
         let tolerance: CGFloat = 22
@@ -276,6 +302,30 @@ private struct RouteLine: Identifiable {
     let option: PlannedRoute.Option
     let selected: Bool
     var id: String { "\(option.id)-\(selected)" }
+}
+
+/// The solid edges of the chosen route's band. MapKit can't offset a line by screen points, so they
+/// are worked out in map points for one zoom.
+private struct RouteCasing: Identifiable {
+    /// Screen points from the route to the middle of each edge.
+    static let offset: CGFloat = 5
+    static let lineWidth: CGFloat = 3
+
+    /// New for each drawing, so MapKit replaces the line.
+    let id = UUID()
+    let option: Int
+    /// Map points per screen point.
+    let scale: Double
+    let points: [MKMapPoint]
+
+    init(option: PlannedRoute.Option, scale: Double) {
+        self.option = option.id
+        self.scale = scale
+        let polyline = option.route.polyline
+        let line = UnsafeBufferPointer(start: polyline.points(), count: polyline.pointCount).map { SIMD2($0.x, $0.y) }
+        let outline = RouteOutline.around(line, offset: Self.offset * scale)
+        points = (outline + outline.prefix(1)).map { MKMapPoint(x: $0.x, y: $0.y) }
+    }
 }
 
 /// One route choice: travel time, distance, and how many cameras it passes.
