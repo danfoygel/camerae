@@ -118,11 +118,11 @@ struct RouteView: View {
                 // The chosen route draws last, on top. Keying on selection too makes MapKit replace
                 // lines whose style changed; it doesn't reliably restyle an existing overlay.
                 // MapKit has no per-segment congestion for a route, so the map's own traffic coloring
-                // shows it; the chosen line is wider, to show on both sides of the traffic.
+                // shows it; the chosen line is wider than the traffic, so the route still shows beside it.
                 ForEach(routeLines) { line in
                     MapPolyline(line.option.route.polyline)
                         .stroke(line.selected ? Self.chosenRouteColor : .gray.opacity(0.2),
-                                style: StrokeStyle(lineWidth: line.selected ? 13 : 7, lineCap: .round, lineJoin: .round))
+                                style: StrokeStyle(lineWidth: line.selected ? 8 : 7, lineCap: .round, lineJoin: .round))
                         .mapOverlayLevel(level: .aboveRoads)
                 }
                 ForEach(sites) { site in
