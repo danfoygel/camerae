@@ -45,7 +45,13 @@ struct VehicleBoxesTests {
     }
 
     @Test func showsOneBoxPerVehicle() {
-        #expect(VehicleBoxes.shown([box(0.1, 0.9), box(0.11, 0.7), box(0.4, 0.6)], after: [], seconds: 0.1) == [box(0.1, 0.9), box(0.4, 0.6)])
+        let found = output([
+            ([0.51, 0.5, 0.1, 0.1], 8, 1), // the same car, taken for a truck
+            ([0.5, 0.5, 0.1, 0.1], 3, 3),
+            ([0.8, 0.5, 0.1, 0.1], 8, 2),
+        ])
+        #expect(found.map(\.isCar) == [true, false])
+        #expect(abs(found[1].rect.midX - 0.8) < 1e-6)
     }
 
     /// A car moving left while it grows: its velocity's size and origin have different signs.

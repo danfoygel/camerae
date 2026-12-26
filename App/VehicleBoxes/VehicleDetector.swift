@@ -52,6 +52,18 @@ actor VehicleDetector {
                                    logits: MLShapedArray<Float>(converting: logits).scalars, classes: classes)
     }
 
+    /// The last frame looked at as a small gray picture, `side` pixels wide and high.
+    func picture(side: Int) -> [UInt8] {
+        let step = Self.side / side
+        return (0..<side * side).map { i in
+            var sum = 0
+            for y in 0..<step {
+                for x in 0..<step { sum += Int(small[((i / side * step + y) * Self.side + i % side * step + x) * 4 + 1]) } // green
+            }
+            return UInt8(sum / (step * step))
+        }
+    }
+
     /// The whole frame squeezed to a square, as the model was trained: red, green and blue planes,
     /// normalized with ImageNet's means and deviations.
     private func prepare(_ pixels: CVPixelBuffer) throws -> MLShapedArray<Float> {
