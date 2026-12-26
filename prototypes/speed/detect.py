@@ -77,6 +77,9 @@ def detect(model, path):
         if len(batch) == BATCH:
             flush()
     flush()
+    if not times:
+        print(f"{path.stem}: no readable frames, skipped", flush=True)
+        return
     np.savez_compressed(path.with_suffix(".npz"), det=np.array(det, float).reshape(-1, 7),
                         times=np.array(times), size=np.array(size), drift=np.array(drift))
     print(f"{path.stem}: {len(times)} frames, {len(det)} vehicle boxes", flush=True)

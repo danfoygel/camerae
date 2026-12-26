@@ -20,7 +20,9 @@ def main():
     if r.params is None:
         sys.exit(r.problem)
     speeds, _, _ = e.track_speeds(r.params, tracks, size)
-    t, image = next((t, im) for t, im in frames(path) if t >= at)
+    t, image = next(((t, im) for t, im in frames(path) if t >= at), (None, None))
+    if image is None:
+        sys.exit(f"{path.name} ends before {at:g} s; give an earlier time")
     zoom = max(1, round(1280 / size[0]))
     image = cv2.resize(cv2.cvtColor(image, cv2.COLOR_RGB2BGR), None, fx=zoom, fy=zoom)
     for tr, v in zip(tracks, speeds):
