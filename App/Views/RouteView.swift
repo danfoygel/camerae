@@ -98,6 +98,13 @@ struct RouteView: View {
         }
     }
 
+    /// Solid where MapKit is known to draw its traffic coloring over lines above the roads (seen on
+    /// iOS 27). Not checked on earlier versions, so the line is see-through there: if it covers the
+    /// traffic, the colors still show.
+    private static var chosenRouteColor: Color {
+        if #available(iOS 27, *) { .blue } else { .blue.opacity(0.5) }
+    }
+
     private var routeLines: [RouteLine] {
         plan.options
             .map { RouteLine(option: $0, selected: $0.id == optionID) }
@@ -110,12 +117,11 @@ struct RouteView: View {
             Map(position: $position) {
                 // The chosen route draws last, on top. Keying on selection too makes MapKit replace
                 // lines whose style changed; it doesn't reliably restyle an existing overlay.
-                // MapKit has no per-segment congestion for a route, but at this level it draws its own
-                // traffic coloring over the lines, so the chosen one can be solid, and wider than the
-                // traffic to show on both sides of it.
+                // MapKit has no per-segment congestion for a route, so the map's own traffic coloring
+                // shows it; the chosen line is wider, to show on both sides of the traffic.
                 ForEach(routeLines) { line in
                     MapPolyline(line.option.route.polyline)
-                        .stroke(line.selected ? .blue : .gray.opacity(0.2),
+                        .stroke(line.selected ? Self.chosenRouteColor : .gray.opacity(0.2),
                                 style: StrokeStyle(lineWidth: line.selected ? 13 : 7, lineCap: .round, lineJoin: .round))
                         .mapOverlayLevel(level: .aboveRoads)
                 }
