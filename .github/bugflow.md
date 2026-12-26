@@ -34,7 +34,8 @@ writes the PRs; Dan, or the risk check, merges them.
 - Matching, parsing and trial logic goes in CamCore, with a test that fails without the fix.
 - App Store builds in use read `v1/cameras.json`: a catalog change must still decode in them, and a breaking one needs
   a new schema version (README, "Schema versions").
-- `-resetVideoTrial` and `-videoTrialSeconds` must stay inside `#if DEBUG`.
+- `-paywall`, `-resetVideoTrial`, `-videoTrialSeconds` and the paywall being off in Debug builds must stay inside
+  `#if DEBUG`.
 - One shared `AVPlayer` plays at a time, and snapshots refresh only while on screen: watch for work that keeps running
   off screen.
 - A change to what the app reads, stores or sends must keep `App/PrivacyInfo.xcprivacy`, `docs/privacy.html` and

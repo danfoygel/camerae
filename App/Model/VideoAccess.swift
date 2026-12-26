@@ -8,7 +8,8 @@ private let log = Logger(subsystem: "com.camerae.app", category: "access")
 
 /// Whether live video plays. Live video is a subscription, free for 72 hours from the first time
 /// a video plays. Without access, cameras show their snapshot and a play button, which starts the
-/// trial the first time and opens the paywall once it's over.
+/// trial the first time and opens the paywall once it's over. Debug builds count as subscribed
+/// unless they're launched to test the paywall.
 @MainActor @Observable
 final class VideoAccess {
     /// The subscriptions that unlock live video: one subscription group in App Store Connect.
@@ -26,6 +27,15 @@ final class VideoAccess {
         return end
     }
 
+    #if DEBUG
+    /// Debug builds have no paywall, unless launched with `-paywall YES` or one of the trial shortcuts.
+    private static let isPaywallOff: Bool = {
+        let defaults = UserDefaults.standard
+        return !defaults.bool(forKey: "paywall") && !defaults.bool(forKey: "resetVideoTrial")
+            && defaults.double(forKey: "videoTrialSeconds") <= 0
+    }()
+    #endif
+
     private var trial: VideoTrial
     private var trialEnd: Task<Void, Never>?
     private var listeners: [Task<Void, Never>] = []
@@ -41,6 +51,7 @@ final class VideoAccess {
         }
         let seconds = UserDefaults.standard.double(forKey: "videoTrialSeconds")
         if seconds > 0 { trial.length = seconds }
+        isSubscribed = Self.isPaywallOff
         #endif
         self.trial = trial
         trialPhase = trial.phase(at: .now)
@@ -95,6 +106,9 @@ final class VideoAccess {
     }
 
     func refreshSubscription() async {
+        #if DEBUG
+        if Self.isPaywallOff { return }
+        #endif
         var subscribed = false
         for await result in Transaction.currentEntitlements {
             guard case .verified(let transaction) = result,

@@ -29,7 +29,7 @@ read
 xcrun simctl io "$DEVICE" screenshot "$OUT/02-map-live.png"
 
 xcrun simctl launch --terminate-running-process "$DEVICE" com.danfoygel.camerae \
-  -from "San Francisco, CA" -to "Reno, NV" >/dev/null
+  -from "San Francisco, CA" -to "Reno, NV" -paywall YES >/dev/null
 sleep 14
 xcrun simctl io "$DEVICE" screenshot "$OUT/03-route.png"
 

@@ -106,9 +106,11 @@ subscribe early). After the trial, the play button opens the paywall.
 - **Extending the trial**: "free trial" in the paywall's headline is a link styled as plain text.
   Each tap adds 72 hours (from the current end, or from now once the trial is over) and closes
   the paywall. The added time is kept in the keychain beside the start.
-- **Local testing**: the scheme runs with `Camerae.storekit`, so purchases, renewals and
-  refunds work in the simulator from Xcode (Debug → StoreKit → Manage Transactions). Debug
-  builds also take `-resetVideoTrial YES` (clear the trial) and `-videoTrialSeconds 60` (shorten it).
+- **Debug builds have no paywall**: they count as subscribed, so video always plays. To get the
+  trial and paywall back, launch with `-paywall YES` or one of the trial arguments below.
+- **Local testing**: the scheme runs with `Camerae.storekit`, so with `-paywall YES`, purchases,
+  renewals and refunds work in the simulator from Xcode (Debug → StoreKit → Manage Transactions).
+  Debug builds also take `-resetVideoTrial YES` (clear the trial) and `-videoTrialSeconds 60` (shorten it).
   Launching with `simctl` skips the StoreKit file, so the paywall there can't load products.
 
 ## Running
