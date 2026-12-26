@@ -81,7 +81,8 @@ final class VehicleWatcher {
     }
 }
 
-/// Boxes around the vehicles in the video, which fills the view without cropping.
+/// Boxes around the vehicles in the video, which fills the view without cropping: yellow for cars,
+/// cyan for buses and trucks.
 struct VehicleBoxesOverlay: View {
     let player: AVPlayer
     @State private var watcher = VehicleWatcher()
@@ -100,7 +101,7 @@ struct VehicleBoxesOverlay: View {
                     let part = box.rect(after: ahead)
                     let rect = CGRect(x: video.minX + part.minX * video.width, y: video.minY + part.minY * video.height,
                                       width: part.width * video.width, height: part.height * video.height)
-                    context.stroke(Path(roundedRect: rect, cornerRadius: 2), with: .color(.yellow), lineWidth: 1.5)
+                    context.stroke(Path(roundedRect: rect, cornerRadius: 2), with: .color(box.isCar ? .yellow : .cyan), lineWidth: 1.5)
                 }
             }
         }

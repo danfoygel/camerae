@@ -27,6 +27,15 @@ struct VehicleBoxesTests {
         #expect(abs(found[1].rect.height - 0.1) < 1e-6)
     }
 
+    @Test func tellsCarsFromBusesAndTrucks() {
+        let found = output([
+            ([0.2, 0.5, 0.1, 0.1], 3, 3),  // car
+            ([0.5, 0.5, 0.1, 0.1], 6, 2),  // bus
+            ([0.8, 0.5, 0.1, 0.1], 8, 1),  // truck
+        ])
+        #expect(found.map(\.isCar) == [true, false, false])
+    }
+
     @Test func clipsToTheFrame() {
         let found = output([([0.0, 0.5, 0.2, 0.1], 3, 2)])
         #expect(found.first?.rect.minX == 0)
