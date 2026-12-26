@@ -6,18 +6,51 @@ public enum RouteOutline {
     /// A closed line around `line` at `offset` from it, in the same flat units, with rounded ends
     /// (the last point joins the first). Empty when the line has no length.
     ///
-    /// Where the line bends tighter than `offset`, or doubles back beside itself, the outline crosses
-    /// into the middle, but it never strays more than a sliver past `offset`.
+    /// Where the line passes close beside itself the outline can cross into the middle, but it never
+    /// strays more than a sliver past `offset`.
     public static func around(_ line: [SIMD2<Double>], offset: Double) -> [SIMD2<Double>] {
         // Detail much finer than the band can't be seen, and would only put kinks in its edges.
         let line = simplified(line, tolerance: offset / 8)
         guard line.count > 1, offset > 0 else { return [] }
         // Out along one side and back along the other, turning around at each end.
         let loop = line + line.dropFirst().dropLast().reversed()
-        return loop.indices.flatMap { i in
+        let outline = loop.indices.flatMap { i in
             corner(from: loop[(i + loop.count - 1) % loop.count], at: loop[i],
                    to: loop[(i + 1) % loop.count], offset: offset)
         }
+        return withoutSmallLoops(outline, upTo: 8 * offset)
+    }
+
+    /// Cuts off the loops, up to a given length, that an edge makes inside bends tighter than its offset.
+    private static func withoutSmallLoops(_ line: [SIMD2<Double>], upTo limit: Double) -> [SIMD2<Double>] {
+        var result: [SIMD2<Double>] = []
+        for point in line {
+            if let last = result.last {
+                var looped = 0.0
+                var i = result.count - 2
+                while i > 0, looped < limit {
+                    looped += length(result[i + 1] - result[i])
+                    if let crossing = crossing(result[i - 1], result[i], last, point) {
+                        result.removeSubrange(i...)
+                        result.append(crossing)
+                        break
+                    }
+                    i -= 1
+                }
+            }
+            result.append(point)
+        }
+        return result
+    }
+
+    /// Where segment a–b crosses segment c–d.
+    private static func crossing(_ a: SIMD2<Double>, _ b: SIMD2<Double>,
+                                 _ c: SIMD2<Double>, _ d: SIMD2<Double>) -> SIMD2<Double>? {
+        let (ab, cd, ac) = (b - a, d - c, c - a)
+        let cross = ab.x * cd.y - ab.y * cd.x
+        guard cross != 0 else { return nil }
+        let t = (ac.x * cd.y - ac.y * cd.x) / cross, u = (ac.x * ab.y - ac.y * ab.x) / cross
+        return (0...1).contains(t) && (0...1).contains(u) ? a + ab * t : nil
     }
 
     /// The outline's points where the line turns at `point`, on the side a quarter turn (x toward y)

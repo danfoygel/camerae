@@ -33,6 +33,14 @@ struct RouteOutlineTests {
         }
     }
 
+    @Test func leavesTheMiddleClearInsideTightBends() {
+        // Right and U-turns made in steps much shorter than the band is wide.
+        for line: [SIMD2<Double>] in [[[0, 0], [100, 0], [102, 1], [103, 3], [103, 100]],
+                                      [[0, 0], [100, 0], [103, 3], [103, 6], [100, 9], [0, 40]]] {
+            for p in sampled(RouteOutline.around(line, offset: 5)) { #expect(distance(p, to: line) > 4.3) }
+        }
+    }
+
     @Test func staysInTheBandWhereBendsAreTighterThanIt() {
         let switchbacks = (0..<40).map { SIMD2(Double($0 % 2) * 3, Double($0) * 1.5) }
         for line in [switchbacks, [[0, 0], [50, 0], [0, 0]], [[0, 0], [50, 0], [50, 2], [0, 2]]] {
