@@ -103,12 +103,12 @@ gzipped) with an ETag, caches it, and switches to it when it's newer than what i
   runners, so each run probes for 15 minutes, never-checked and oldest-checked streams first,
   and `stream-health.json` in the catalog repo carries every stream's last result forward.
   Each stream is rechecked about once a week, so a newly dead stream can take that long to drop.
-- **Camera facings.** A second workflow, Facings, runs late each morning Pacific and works out
+- **Camera facings.** A second workflow, Facings, runs several times a day and works out
   which way unlabeled cameras look. `tools/camera_side.py` finds which side of the road the pole
   is on from OpenStreetMap, and `tools/camera_facing.py` asks Claude whether the nearest lanes are
   left or right of the center line; traffic keeps right, so together they give the facing.
-  `tools/update_facings.py` looks at 150 cameras a day and keeps the answers in `facings.json` in
-  the catalog repo. A facing reaches the catalog (`facing`, degrees from north) once answers from
+  `tools/update_facings.py` looks at 150 cameras a day, only where the sun is up, and keeps the
+  answers in `facings.json` in the catalog repo. A facing reaches the catalog (`facing`, degrees from north) once answers from
   three days agree, and is withdrawn if a later one disagrees, since operators turn some cameras.
   Intersections, medians and overpasses are skipped. It spends the `CLAUDE_CODE_OAUTH_TOKEN`
   login's usage, about $1 a day at API prices; `--cameras` in the workflow sets the pace. Nevada

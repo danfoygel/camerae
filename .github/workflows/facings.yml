@@ -1,20 +1,26 @@
 # Learns which way unlabeled cameras look, a batch a day, and records it as facings.json in the
 # public danfoygel/camerae-catalog repo. The next Catalog run copies settled facings into the
-# catalog. Separate from that workflow because it needs daylight, and Catalog runs at night.
+# catalog. Separate from that workflow because it needs daylight.
 #
 # Secrets: CATALOG_DEPLOY_KEY (see catalog.yml) and CLAUDE_CODE_OAUTH_TOKEN. Each run spends
-# that Claude login's usage: about $1 a day at API prices for 150 cameras.
+# that Claude login's usage. All of a day's runs share --cameras: 150 is about $1 a day at API
+# prices.
 
 name: Facings
 
 on:
   schedule:
-    - cron: "17 19 * * *"  # late morning Pacific, early afternoon Central
+    # GitHub starts these hours late (Catalog's ran 4 to 9 hours late in Dec 2026), so there are
+    # several, to land some in daylight. The script skips cameras in the dark and stops at the
+    # day's --cameras, so extra runs use no more of Claude.
+    - cron: "17 8,11,14,17,20 * * *"
   workflow_dispatch:
 
 # Shared with Catalog: both replace camerae-catalog's one commit, so they mustn't overlap.
+# Waiting runs queue; see catalog.yml.
 concurrency:
   group: catalog
+  queue: max
 
 permissions:
   contents: read
