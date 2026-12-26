@@ -100,7 +100,7 @@ struct RouteView: View {
 
     /// Solid where MapKit is known to draw its traffic coloring over lines above the roads (seen on
     /// iOS 27). Not checked on earlier versions, so the line is see-through there: if it covers the
-    /// traffic, the colors still show.
+    /// traffic, the colors still show. Half blue, since the 35% it once was got lost on the dark map.
     private static var chosenRouteColor: Color {
         if #available(iOS 27, *) { .blue } else { .blue.opacity(0.5) }
     }
