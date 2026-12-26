@@ -34,7 +34,8 @@ the weekly audit's here, labeled `audit`. The fixer writes the PRs; Dan, or the 
 - Matching, parsing and trial logic goes in CamCore, with a test that fails without the fix.
 - App Store builds in use read `v1/cameras.json`: a catalog change must still decode in them, and a breaking one needs
   a new schema version (README, "Schema versions").
-- `-resetVideoTrial` and `-videoTrialSeconds` must stay inside `#if DEBUG`.
+- `-showPaywall`, `-resetVideoTrial`, `-videoTrialSeconds` and setting `VideoAccess.isUnlocked` to true must stay inside
+  `#if DEBUG`.
 - BugFiler stays out of Release builds: `BugFilerUI` is imported and used only inside `#if DEBUG`, and `project.yml`
   keeps its `EXCLUDED_SOURCE_FILE_NAMES`. A new screen gets `.reportsBugs()`, or `BugReportButton` without a
   navigation bar.
