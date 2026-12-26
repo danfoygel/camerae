@@ -48,6 +48,14 @@ final class VehicleWatcher {
 
     private static var measured: Measured?
 
+    /// The views watching now. A route's list stays in place under the full-screen camera, so there
+    /// can be two of the same video. Only the one on top works.
+    private static var watching: [(watcher: VehicleWatcher, isFullScreen: Bool)] = []
+
+    private var isOnTop: Bool {
+        (Self.watching.last { $0.isFullScreen } ?? Self.watching.last)?.watcher === self
+    }
+
     /// Loaded once, the first time boxes are turned on.
     private static let detector = Task { try await VehicleDetector() }
     /// No more than about 15 frames a second: enough to follow cars, and easier on the battery.
@@ -63,7 +71,9 @@ final class VehicleWatcher {
     }
 
     /// Runs until cancelled.
-    func watch(_ player: AVPlayer) async {
+    func watch(_ player: AVPlayer, isFullScreen: Bool) async {
+        Self.watching.append((self, isFullScreen))
+        defer { Self.watching.removeAll { $0.watcher === self } }
         let detector: VehicleDetector
         do {
             detector = try await Self.detector.value
@@ -84,6 +94,11 @@ final class VehicleWatcher {
         if Self.measured?.item !== item { Self.measured = nil }
         while !Task.isCancelled, player.currentItem === item {
             let started = ContinuousClock.now
+            guard isOnTop else {
+                if !boxes.isEmpty { boxes = [] }
+                try? await Task.sleep(for: .milliseconds(200))
+                continue
+            }
             let now = item.currentTime()
             var frameTime = CMTime.invalid
             if output.hasNewPixelBuffer(forItemTime: now),
@@ -91,6 +106,7 @@ final class VehicleWatcher {
                 do {
                     var found = try await detector.vehicles(in: .init(pixels: pixels))
                     guard !Task.isCancelled else { return }
+                    guard isOnTop else { continue }
                     videoSize = item.presentationSize
                     frameRate = Double(item.tracks.map(\.currentVideoFrameRate).max() ?? 0)
                     let seconds = (frameTime.isNumeric ? frameTime : now).seconds
@@ -120,7 +136,7 @@ final class VehicleWatcher {
                     let gap = seconds - time
                     boxes = VehicleBoxes.shown(found, after: (0..<1).contains(gap) ? boxes : [], seconds: gap)
                     time = seconds
-                    log.debug("\(found.count) candidates in \((ContinuousClock.now - started) / .milliseconds(1), format: .fixed(precision: 0)) ms, \(self.frameRate, format: .fixed(precision: 1)) fps")
+                    log.debug("\(found.count) candidates in \((ContinuousClock.now - started) / .milliseconds(1), format: .fixed(precision: 0)) ms, \(self.cars) cars, full screen \(isFullScreen), \(self.frameRate, format: .fixed(precision: 1)) fps")
                 } catch {
                     log.error("vehicle detection failed: \(error, privacy: .public)")
                     failed = true
@@ -143,6 +159,7 @@ private extension Detection {
 /// cyan for buses and trucks.
 struct VehicleBoxesOverlay: View {
     let player: AVPlayer
+    let isFullScreen: Bool
     @State private var watcher = VehicleWatcher()
 
     var body: some View {
@@ -192,7 +209,7 @@ struct VehicleBoxesOverlay: View {
             }
         }
         .allowsHitTesting(false)
-        .task { await watcher.watch(player) }
+        .task { await watcher.watch(player, isFullScreen: isFullScreen) }
     }
 }
 
@@ -296,11 +313,12 @@ struct VehicleBoxesButton: View {
 /// The boxes, when they're on, and their button over a playing video.
 struct VehicleBoxesLayer: View {
     let player: AVPlayer
+    let isFullScreen: Bool
     @AppStorage(VehicleBoxesSetting.key) private var isOn = false
 
     var body: some View {
         ZStack(alignment: .trailing) {
-            if isOn { VehicleBoxesOverlay(player: player) }
+            if isOn { VehicleBoxesOverlay(player: player, isFullScreen: isFullScreen) }
             VehicleBoxesButton()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)

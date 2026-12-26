@@ -81,6 +81,21 @@ struct SpeedEstimateTests {
         #expect(speeds.values.allSatisfy { v in [70.0, 40].contains { abs(v / mph / $0 - 1) < 0.2 } })
     }
 
+    /// Two views of one video can hand over the same frames, or slightly older ones.
+    @Test func repeatedFramesDoNotLoseTheCars() async {
+        let road = Road(away: 60 * mph, toward: 60 * mph, seconds: 20)
+        let once = SpeedMeter(width: 1280, height: 720), twice = SpeedMeter(width: 1280, height: 720)
+        var cars = (once: 0, twice: 0)
+        for frame in 0..<150 {
+            let t = Double(frame) / 15, found = road.detections(at: t)
+            cars.once = await once.add(found, at: t).cars
+            _ = await twice.add(found, at: t)
+            _ = await twice.add(found, at: t)
+            cars.twice = await twice.add(road.detections(at: t - 1 / 15), at: t - 1 / 15).cars
+        }
+        #expect(cars.once > 5 && cars.twice == cars.once)
+    }
+
     @Test func meterReportsAsItGoesAndStartsOver() async throws {
         let road = Road(away: 60 * mph, toward: 60 * mph, seconds: 30)
         let meter = SpeedMeter(width: 1280, height: 720)

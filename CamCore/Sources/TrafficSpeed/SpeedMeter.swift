@@ -21,6 +21,7 @@ public actor SpeedMeter {
     private var speeds: [Int: Double] = [:]
     private var cars = 0
     private var refreshed = -Double.infinity
+    private var newest = -Double.infinity
 
     /// The video's size only sets the units; it needn't change when the stream's quality does.
     public init(width: Double, height: Double) {
@@ -33,10 +34,15 @@ public actor SpeedMeter {
         fitting?.cancel()
         fitting = nil
         generation += 1
-        (estimate, lastFit, speeds, cars, refreshed) = (nil, nil, [:], 0, -.infinity)
+        (estimate, lastFit, speeds, cars, refreshed, newest) = (nil, nil, [:], 0, -.infinity, -.infinity)
     }
 
     public func add(_ found: [Detection], at time: Double) -> Reading {
+        // A frame that's been here already would look like a jump back, and lose every car.
+        guard !(0..<1).contains(newest - time) else {
+            return Reading(ids: found.map { _ in nil }, speeds: speeds, estimate: estimate, cars: cars)
+        }
+        newest = time
         let ids = tracker.add(found, at: time)
         // Twice a second is as fast as anyone can read, and much less work.
         if !(0..<0.5).contains(time - refreshed) {
