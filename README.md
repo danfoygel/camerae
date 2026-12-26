@@ -186,6 +186,8 @@ Release builds, so the App Store and TestFlight, have no button, token or BugFil
 ## Vehicle boxes
 
 Debug builds can draw boxes around the cars, buses and trucks in live video: tap the car button on a playing video.
+Cars are boxed in yellow, buses and trucks in cyan. Each frame makes its own call, on purpose, so a vehicle that's
+near the line, like a pickup, can change color as it goes.
 It's off until then, remembers your choice, and `-vehicleBoxes YES` turns it on at launch. Release builds have no
 button or model, which `tools/check_release_build.sh` checks.
 
