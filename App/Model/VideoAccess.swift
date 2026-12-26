@@ -9,6 +9,8 @@ private let log = Logger(subsystem: "com.camerae.app", category: "access")
 /// Whether live video plays. Live video is a subscription, free for 72 hours from the first time
 /// a video plays. Without access, cameras show their snapshot and a play button, which starts the
 /// trial the first time and opens the paywall once it's over.
+///
+/// Debug builds are unlocked: every video plays, and nothing offers the trial or the subscription.
 @MainActor @Observable
 final class VideoAccess {
     /// The subscriptions that unlock live video: one subscription group in App Store Connect.
@@ -18,11 +20,17 @@ final class VideoAccess {
     private(set) var trialPhase: VideoTrial.Phase
     var isPaywallPresented = false
 
-    var hasVideo: Bool { isSubscribed || trialPhase.isActive }
+    /// Video plays without the trial or a subscription: Debug builds, unless launched to test those.
+    let isUnlocked: Bool
+
+    var hasVideo: Bool { isUnlocked || isSubscribed || trialPhase.isActive }
+
+    /// Whether to offer the subscription at all.
+    var offersSubscription: Bool { !isUnlocked && !isSubscribed }
 
     /// When the trial runs out, while it's running and there's no subscription.
     var trialEndsAt: Date? {
-        guard !isSubscribed, case .active(let end) = trialPhase else { return nil }
+        guard offersSubscription, case .active(let end) = trialPhase else { return nil }
         return end
     }
 
@@ -33,14 +41,19 @@ final class VideoAccess {
     init() {
         var trial = VideoTrial(startedAt: TrialKeychain.startDate, extraTime: TrialKeychain.extraTime ?? 0)
         #if DEBUG
-        // Development shortcuts: launch with `-resetVideoTrial YES` and/or `-videoTrialSeconds 60`.
-        if UserDefaults.standard.bool(forKey: "resetVideoTrial") {
+        // Launch with `-showPaywall YES` for the trial and paywall as in Release. `-resetVideoTrial YES` and
+        // `-videoTrialSeconds 60` change the trial, so they bring it back too.
+        let resetsTrial = UserDefaults.standard.bool(forKey: "resetVideoTrial")
+        if resetsTrial {
             TrialKeychain.startDate = nil
             TrialKeychain.extraTime = nil
             trial = VideoTrial(startedAt: nil)
         }
         let seconds = UserDefaults.standard.double(forKey: "videoTrialSeconds")
         if seconds > 0 { trial.length = seconds }
+        isUnlocked = !(UserDefaults.standard.bool(forKey: "showPaywall") || resetsTrial || seconds > 0)
+        #else
+        isUnlocked = false
         #endif
         self.trial = trial
         trialPhase = trial.phase(at: .now)
@@ -70,7 +83,7 @@ final class VideoAccess {
 
     /// The play button: starts the free trial the first time, otherwise opens the paywall.
     func requestVideo() {
-        guard !isSubscribed else { return }
+        guard offersSubscription else { return }
         switch trialPhase {
         case .notStarted:
             let now = Date.now
