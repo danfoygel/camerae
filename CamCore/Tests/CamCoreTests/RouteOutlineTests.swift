@@ -36,8 +36,22 @@ struct RouteOutlineTests {
     @Test func leavesTheMiddleClearInsideTightBends() {
         // Right and U-turns made in steps much shorter than the band is wide.
         for line: [SIMD2<Double>] in [[[0, 0], [100, 0], [102, 1], [103, 3], [103, 100]],
-                                      [[0, 0], [100, 0], [103, 3], [103, 6], [100, 9], [0, 40]]] {
-            for p in sampled(RouteOutline.around(line, offset: 5)) { #expect(distance(p, to: line) > 4.3) }
+                                      [[0, 0], [100, 0], [103, 3], [103, 6], [100, 9], [0, 40]],
+                                      // Right at the start.
+                                      [[0, 0], [2, 0], [2, -100]],
+                                      [[0, 0], [8, 0], [9, 3], [-60, 40]]] {
+            // Whichever way the route runs, and whichever side the bend is on.
+            let mirrored = line.map { SIMD2($0.x, -$0.y) }
+            for line in [line, line.reversed(), mirrored, mirrored.reversed()] {
+                let outline = RouteOutline.around(line, offset: 5)
+                for p in sampled(outline) { #expect(distance(p, to: line) > 4.3) }
+                // Nothing but the loops is gone.
+                for x in [line[0], line[line.count - 1]] {
+                    #expect(zip(outline, outline.dropFirst() + outline.prefix(1)).contains {
+                        RouteOutline.distance(from: x, toSegment: $0, $1) < 5.01
+                    })
+                }
+            }
         }
     }
 
@@ -49,6 +63,12 @@ struct RouteOutlineTests {
             // Up to an eighth of the offset comes from leaving out detail.
             for p in sampled(outline) { #expect(distance(p, to: line) < 5 * 1.125 + 0.01) }
         }
+    }
+
+    @Test func goesAllTheWayAroundAShortLine() {
+        let outline = RouteOutline.around([[0, 0], [1, 0]], offset: 5)
+        #expect(abs(outline.map(\.x).max()! - 6) < 1e-9 && abs(outline.map(\.x).min()! + 5) < 1e-9)
+        #expect(abs(outline.map(\.y).max()! - 5) < 1e-9 && abs(outline.map(\.y).min()! + 5) < 1e-9)
     }
 
     @Test func dropsDetailTooFineToSee() {

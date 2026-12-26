@@ -21,16 +21,20 @@ public enum RouteOutline {
         return withoutSmallLoops(outline, upTo: 8 * offset)
     }
 
-    /// Cuts off the loops, up to a given length, that an edge makes inside bends tighter than its offset.
-    private static func withoutSmallLoops(_ line: [SIMD2<Double>], upTo limit: Double) -> [SIMD2<Double>] {
+    /// Cuts off the loops, up to a given length, that a closed outline makes inside bends tighter
+    /// than its offset.
+    private static func withoutSmallLoops(_ outline: [SIMD2<Double>], upTo limit: Double) -> [SIMD2<Double>] {
+        // Starting from a point on the very outside, so that no loop runs past the start.
+        guard let start = outline.indices.min(by: { outline[$0].x < outline[$1].x }) else { return [] }
         var result: [SIMD2<Double>] = []
-        for point in line {
+        for point in outline[start...] + outline[...start] {
             if let last = result.last {
                 var looped = 0.0
                 var i = result.count - 2
                 while i > 0, looped < limit {
                     looped += length(result[i + 1] - result[i])
-                    if let crossing = crossing(result[i - 1], result[i], last, point) {
+                    // The closing segment only meets the first one where they join.
+                    if result[i - 1] != point, let crossing = crossing(result[i - 1], result[i], last, point) {
                         result.removeSubrange(i...)
                         result.append(crossing)
                         break
@@ -40,7 +44,7 @@ public enum RouteOutline {
             }
             result.append(point)
         }
-        return result
+        return result.dropLast()
     }
 
     /// Where segment a–b crosses segment c–d.
