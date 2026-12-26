@@ -67,6 +67,9 @@ public struct Camera: Codable, Sendable, Identifiable, Hashable {
     /// a pole the same value, so this says which road a camera covers, not which way it looks
     /// (see `viewBearing`).
     public var direction: String?
+    /// Compass bearing the camera looks toward, worked out from several days of its pictures.
+    /// Missing for most cameras, and from catalogs built before this was added.
+    public var facing: Double?
     public var snapshotURL: URL?
     public var snapshotRefreshSeconds: Int
     public var hlsURL: URL?
@@ -74,7 +77,7 @@ public struct Camera: Codable, Sendable, Identifiable, Hashable {
     public init(
         id: String, source: String, name: String, place: String? = nil,
         lat: Double, lon: Double, road: String? = nil, direction: String? = nil,
-        snapshotURL: URL? = nil, snapshotRefreshSeconds: Int = 60, hlsURL: URL? = nil
+        facing: Double? = nil, snapshotURL: URL? = nil, snapshotRefreshSeconds: Int = 60, hlsURL: URL? = nil
     ) {
         self.id = id
         self.source = source
@@ -84,6 +87,7 @@ public struct Camera: Codable, Sendable, Identifiable, Hashable {
         self.lon = lon
         self.road = road
         self.direction = direction
+        self.facing = facing
         self.snapshotURL = snapshotURL
         self.snapshotRefreshSeconds = snapshotRefreshSeconds
         self.hlsURL = hlsURL
@@ -115,8 +119,9 @@ public struct Camera: Codable, Sendable, Identifiable, Hashable {
         RoadRef.parse(road ?? "").union(RoadRef.parse(name))
     }
 
-    /// Compass bearing the camera looks toward, when its name says ("Looking North").
-    public var viewBearing: Double? { ViewDirection.bearing(fromName: name) }
+    /// Compass bearing the camera looks toward: what its name says ("Looking North"), else what
+    /// the catalog worked out.
+    public var viewBearing: Double? { ViewDirection.bearing(fromName: name) ?? facing }
     public var viewCompass: String? { viewBearing.map(Geo.compassLabel) }
 
     /// Axis of the road the camera covers, in degrees, when the source gives a direction.

@@ -36,7 +36,7 @@ struct RouteMatcherTests {
         #expect(abs(result[0].distanceAlong - 5_000) < 5)
         #expect(abs(result[0].offset - 40) < 1)
         #expect(abs(result[0].eta - 250) < 1)
-        #expect(result[0].travelCompass == "E")
+        #expect(Geo.compassLabel(result[0].travelBearing) == "E")
         #expect(result[0].reason == .sameRoad)
     }
 
@@ -172,6 +172,16 @@ struct RouteMatcherTests {
             expectedTravelTime: 1_000
         )
         #expect(matcher.sites(along: westbound).map { $0.views.map(\.id) } == [["solo"], ["lookW", "lookE"]])
+    }
+
+    @Test func catalogFacingOrdersViewsLikeANamedOne() {
+        var back = Self.camera("back", east: 6_000, north: 20, road: "I-80", name: "I-80 : Pole 7 A")
+        var ahead = Self.camera("ahead", east: 6_000, north: 20, road: "I-80", name: "I-80 : Pole 7 B")
+        back.facing = 265
+        ahead.facing = 85
+        let site = RouteMatcher(cameras: [back, ahead]).sites(along: Self.eastbound)[0]
+        #expect(site.views.map(\.id) == ["ahead", "back"])
+        #expect(site.views.map(\.facing) == [.ahead, .behind])
     }
 
     @Test func closelySpacedCamerasDoNotChainIntoOneSite() {

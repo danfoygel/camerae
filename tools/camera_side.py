@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prototype, step 1: which side of the road is each camera's pole on?
+"""Which side of the road is each camera's pole on?
 
 For every camera with a highway number, finds that highway's nearest line in OpenStreetMap
 and works out which way the traffic beside the pole travels. Divided highways are two one-way
@@ -7,7 +7,8 @@ lines in OSM, drawn in the direction of travel, so the nearest line gives it. Un
 are one line down the middle; there, being left or right of it decides (traffic keeps right).
 
 A camera's side is "clear" only when a few meters of error in its coordinates couldn't change
-the answer; otherwise the status says why not. Nothing here touches the catalog or the app.
+the answer; otherwise the status says why not. update_facings.py uses this every day; run on its own, it
+reports how many cameras have a clear side.
 
 Usage: python3 tools/camera_side.py --work DIR [--catalog catalog/cameras.json]
 Writes DIR/sides.json. OSM answers are cached in DIR/osm. If the server
@@ -27,7 +28,7 @@ import urllib.parse
 import urllib.request
 
 OVERPASS = "https://overpass-api.de/api/interpreter"
-USER_AGENT = "camerae-direction-prototype/0.1"
+USER_AGENT = "camerae-camera-direction/0.1"
 SEARCH_M = 80
 BATCH = 120
 PAUSE_S = 20          # the public server is shared, and refuses clients that hurry
@@ -87,6 +88,13 @@ def overpass(query, cache_dir, offline):
         json.dump(data, f)
     time.sleep(PAUSE_S)
     return data
+
+
+def ways_near(cams, cache_dir, offline=False):
+    """The numbered highways within SEARCH_M of any of these cameras."""
+    points = sorted({(c["lat"], c["lon"]) for c in cams})
+    around = "".join(f'way(around:{SEARCH_M},{lat},{lon})[highway~"^({CLASSES})$"][ref];' for lat, lon in points)
+    return overpass(f"[out:json][timeout:150];({around});out tags geom;", cache_dir, offline)["elements"]
 
 
 def nearest_segment(cam, geometry):
@@ -181,10 +189,8 @@ def main():
     todo = sorted((c for c in cameras if highway_numbers(c)), key=lambda c: (c["source"], round(c["lat"], 1), c["lon"], c["id"]))
     batches = [todo[i:i + BATCH] for i in range(0, len(todo), BATCH)]
     for n, batch in enumerate(batches, 1):
-        points = sorted({(c["lat"], c["lon"]) for c in batch})
-        around = "".join(f'way(around:{SEARCH_M},{lat},{lon})[highway~"^({CLASSES})$"][ref];' for lat, lon in points)
         try:
-            ways = overpass(f"[out:json][timeout:150];({around});out tags geom;", cache, offline)["elements"]
+            ways = ways_near(batch, cache, offline)
         except NotCached:
             continue
         except (OSError, ValueError) as exc:
