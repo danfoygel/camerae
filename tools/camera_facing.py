@@ -174,7 +174,7 @@ def facing(side, view):
 
 
 def sun_azimuth(lat, lon, when):
-    """Degrees from north, good to about a degree; when is a Unix time."""
+    """Degrees from north, good to about a degree, or None when the sun is down; when is a Unix time."""
     days = when / 86400 + 2440587.5 - 2451545
     g = math.radians(357.529 + 0.98560028 * days)
     ecliptic = math.radians(280.459 + 0.98564736 * days + 1.915 * math.sin(g) + 0.02 * math.sin(2 * g))
@@ -183,6 +183,8 @@ def sun_azimuth(lat, lon, when):
     dec = math.asin(math.sin(tilt) * math.sin(ecliptic))
     hour = math.radians((280.46062 + 360.98564737 * days + lon) % 360) - ra
     phi = math.radians(lat)
+    if math.sin(phi) * math.sin(dec) + math.cos(phi) * math.cos(dec) * math.cos(hour) <= 0:
+        return None
     return math.degrees(math.atan2(-math.sin(hour), math.tan(dec) * math.cos(phi) - math.sin(phi) * math.cos(hour))) % 360
 
 
@@ -199,7 +201,11 @@ def report_checks(results, sides, views, work):
         sun = views.get(c["id"], {}).get("sun", "unclear")
         if bearing is None or sun == "unclear":
             continue
-        off = angle(bearing, sun_azimuth(c["lat"], c["lon"], os.path.getmtime(os.path.join(work, "snapshots", c["id"] + ".img"))))
+        taken = os.path.getmtime(os.path.join(work, "snapshots", c["id"] + ".img"))
+        azimuth = sun_azimuth(c["lat"], c["lon"], taken)
+        if azimuth is None:
+            continue
+        off = angle(bearing, azimuth)
         if 60 < off < 120:  # sun to the side: says nothing either way
             continue
         total += 1

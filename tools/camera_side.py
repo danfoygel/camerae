@@ -120,12 +120,14 @@ def find_side(cam, ways):
             continue
         seg = nearest_segment(cam, way["geometry"])
         if seg and seg[0] <= SEARCH_M:
-            hits.append((*seg, tags.get("oneway")))
+            d, bearing, right = seg
+            oneway = tags.get("oneway")
+            if oneway == "-1":  # one-way against the direction the line is drawn
+                bearing, right, oneway = (bearing + 180) % 360, not right, "yes"
+            hits.append((d, bearing, right, oneway or ""))
     if not hits:
         return {"status": "no road found"}
     d, bearing, right, oneway = min(hits)
-    if oneway == "-1":
-        bearing, right, oneway = (bearing + 180) % 360, not right, "yes"
     divided = oneway == "yes" or oneway == "reversible"
     result = {"distance": round(d, 1), "divided": divided}
     if divided:
@@ -139,7 +141,8 @@ def find_side(cam, ways):
         in_median = False
 
     stated = stated_carriageway(cam)
-    if min(decimals(cam["lat"]), decimals(cam["lon"])) < 4 and max(decimals(cam["lat"]), decimals(cam["lon"])) < 4:
+    # Both, because a precise coordinate can end in zeros that JSON drops.
+    if max(decimals(cam["lat"]), decimals(cam["lon"])) < 4:
         status = "coarse coordinates"
     elif oneway == "reversible":
         status = "reversible lanes"
