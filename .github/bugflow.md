@@ -8,9 +8,9 @@ below goes into one of its prompts, read from main; `.github/bugflow.json` has t
 
 Camerae is Dan's iPhone app (SwiftUI, iOS 18+), on the App Store: highway traffic cameras around you and along a
 driving route, with live video as a subscription. It has no server: a daily workflow here publishes the camera catalog
-to danfoygel/camerae-catalog, which the app downloads. This code repo is public. Reports are issues Dan files in the
-private danfoygel/camerae-bugs (the app has no bug button), plus the weekly audit's here, labeled `audit`. The fixer
-writes the PRs; Dan, or the risk check, merges them.
+to danfoygel/camerae-catalog, which the app downloads. This code repo is public. Reports are issues in the private
+danfoygel/camerae-bugs, filed by hand or with the bug button in Debug builds (BugFiler; README, "Bug reports"), plus
+the weekly audit's here, labeled `audit`. The fixer writes the PRs; Dan, or the risk check, merges them.
 
 ## Triage
 
@@ -35,6 +35,9 @@ writes the PRs; Dan, or the risk check, merges them.
 - App Store builds in use read `v1/cameras.json`: a catalog change must still decode in them, and a breaking one needs
   a new schema version (README, "Schema versions").
 - `-resetVideoTrial` and `-videoTrialSeconds` must stay inside `#if DEBUG`.
+- BugFiler stays out of Release builds: `BugFilerUI` is imported and used only inside `#if DEBUG`, and `project.yml`
+  keeps its `EXCLUDED_SOURCE_FILE_NAMES`. A new screen gets `.reportsBugs()`, or `BugReportButton` without a
+  navigation bar.
 - One shared `AVPlayer` plays at a time, and snapshots refresh only while on screen: watch for work that keeps running
   off screen.
 - A change to what the app reads, stores or sends must keep `App/PrivacyInfo.xcprivacy`, `docs/privacy.html` and

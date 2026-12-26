@@ -11,7 +11,7 @@
     { "run": "mkdir -p build && python3 tools/build_catalog.py --skip-stream-check --out build/cameras.json --fallback catalog/cameras.json && python3 tools/check_catalog.py build/cameras.json catalog/cameras.json", "if": "^tools/.*\\.py$", "parallel": true, "note": "fetches the live DOT feeds (about 40 s) and writes only to build/; a failure can be a feed that's down rather than the change" },
     "xcodegen generate   # always: Camerae.xcodeproj is generated and git-ignored",
     "xcodebuild -project Camerae.xcodeproj -scheme Camerae -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 -quiet build",
-    { "run": "xcodebuild -project Camerae.xcodeproj -scheme Camerae -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath build/release ARCHS=arm64 -quiet build", "if": "^(App/|CamCore/(Sources/|Package\\.swift$)|project\\.yml$)", "note": "the App Store configuration: it must compile without the #if DEBUG code" }
+    { "run": "xcodebuild -project Camerae.xcodeproj -scheme Camerae -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath build/release ARCHS=arm64 -quiet build && tools/check_release_build.sh build/release/Build/Products/Release-iphonesimulator/Camerae.app", "if": "^(App/|CamCore/(Sources/|Package\\.swift$)|project\\.yml$|tools/.*\\.sh$)", "note": "the App Store configuration: it must compile without the #if DEBUG code, and have nothing of BugFiler in it" }
   ],
   "checks_after_merge": [
     "(cd CamCore && swift test)"

@@ -7,6 +7,10 @@ options:
 packages:
   CamCore:
     path: CamCore
+  # In-app bug reports, in Debug builds only (README, "Bug reports").
+  BugFiler:
+    url: https://github.com/danfoygel/bugfiler
+    majorVersion: 1.0.0
 targets:
   Camerae:
     type: application
@@ -17,8 +21,25 @@ targets:
         buildPhase: resources
     dependencies:
       - package: CamCore
+      - package: BugFiler
+        product: BugFilerUI
+    postBuildScripts:
+      - name: Bug reports (Debug only)
+        basedOnDependencyAnalysis: false
+        script: tools/bug-reports-build.sh
+        # Inputs only so it runs after the Info.plist and BugFiler's bundles are in the app, which it edits.
+        inputFiles:
+          - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
+          - $(TARGET_BUILD_DIR)/$(WRAPPER_NAME)/BugFiler_BugFilerCore.bundle
+          - $(TARGET_BUILD_DIR)/$(WRAPPER_NAME)/BugFiler_BugFilerUI.bundle
     settings:
+      configs:
+        Release:
+          # Keeps BugFiler's code and bundles out of the App Store build: `#if DEBUG` alone leaves it linked.
+          EXCLUDED_SOURCE_FILE_NAMES: "$(inherited) BugFilerUI BugFilerUI.o BugFilerCore.o BugFiler_*.bundle"
       base:
+        # The bug reports script runs git, reads the keychain and edits the built Info.plist.
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
         PRODUCT_BUNDLE_IDENTIFIER: com.danfoygel.camerae
         DEVELOPMENT_TEAM: ZVU48K8YCD
         MARKETING_VERSION: "1.3"
