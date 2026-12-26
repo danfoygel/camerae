@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """Tests for the facing record and how it reaches the catalog: python3 tools/test_facings.py"""
 
+import json
+import os
+import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from unittest import mock
 
 import build_catalog
 import camera_facing
@@ -73,6 +77,41 @@ class Record(unittest.TestCase):
     def test_a_california_afternoon_is_one_day(self):
         self.assertEqual(update_facings.local_day(datetime(2027, 6, 1, 23, 30, tzinfo=timezone.utc)), "2027-06-01")
         self.assertEqual(update_facings.local_day(datetime(2027, 6, 2, 1, 0, tzinfo=timezone.utc)), "2027-06-01")
+
+
+class Looking(unittest.TestCase):
+    def look(self, ask):
+        cams = [cam(c) for c in ("a", "b")]
+        facings = {"a": entry(), "b": entry()}
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch("camera_facing.snapshot", return_value=("image/jpeg", "")), \
+                mock.patch("camera_facing.ask", side_effect=lambda batch, model: ask(path)):
+            path = os.path.join(folder, "facings.json")
+            result = update_facings.look(facings, cams, update_facings.local_day(NOON), "model", path)
+        return cams, facings, result
+
+    def test_failed_calls_count_today_and_keep_their_place_tomorrow(self):
+        def fail(path):
+            raise RuntimeError("no answer")
+        cams, facings, result = self.look(fail)
+        self.assertEqual(result, (0, 1))
+        self.assertEqual(update_facings.choose(facings, cams, NOON, 9), [])
+        self.assertNotIn("checked", facings["a"])
+        self.assertEqual(len(update_facings.choose(facings, cams, NOON + timedelta(days=1), 9)), 2)
+
+    def test_cameras_missing_from_an_answer_count_today(self):
+        cams, facings, _ = self.look(lambda path: ({"a": Facing.VIEW}, 0))
+        self.assertEqual(facings["a"]["answers"], [["2027-02-01", 0]])
+        self.assertEqual(update_facings.choose(facings, cams, NOON, 9), [])
+
+    def test_cameras_are_saved_as_tried_before_the_call(self):
+        saved = []
+        def ask(path):
+            with open(path) as f:
+                saved.append(json.load(f))
+            return {}, 0
+        self.look(ask)
+        self.assertEqual([e["tried"] for e in saved[0].values()], ["2027-02-01", "2027-02-01"])
 
 
 class Facing(unittest.TestCase):

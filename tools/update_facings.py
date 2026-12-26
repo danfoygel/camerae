@@ -100,10 +100,15 @@ def look_up_sides(facings, cameras, queries):
     print(f"map: {clear} cameras with a clear side, {left} still to look up", file=sys.stderr)
 
 
+def last_tried(entry):
+    """The last day a camera counted toward the daily total, even if the call to Claude failed."""
+    return max(entry.get("tried", ""), entry.get("checked", ""))
+
+
 def choose(facings, cameras, now, daily):
     """The cameras to look at now, leaving out what earlier runs today used of the daily count."""
     day = local_day(now)
-    left = daily - sum(e.get("checked") == day for e in facings.values())
+    left = daily - sum(last_tried(e) == day for e in facings.values())
 
     def rank(cam):
         entry = facings[cam["id"]]
@@ -111,7 +116,7 @@ def choose(facings, cameras, now, daily):
         return (0 if partway else 1 if "checked" not in entry else 2, entry.get("checked", ""), cam["id"])
 
     ready = [c for c in cameras if facings[c["id"]]["side"]["status"] == "clear"
-             and facings[c["id"]].get("checked", "") < day and sunlit(c, now)]
+             and last_tried(facings[c["id"]]) < day and sunlit(c, now)]
     return sorted(ready, key=rank)[:max(left, 0)]
 
 
@@ -125,6 +130,11 @@ def save(facings, path):
 def look(facings, chosen, day, model, path):
     """Saves after each call to Claude, so a run that is cut short keeps what it learned.
     Returns how many calls worked, and how many were made."""
+    # Before any call: one that fails or is cut off may still have used Claude, and the day's
+    # later runs mustn't spend it again.
+    for cam in chosen:
+        facings[cam["id"]]["tried"] = day
+    save(facings, path)
     with tempfile.TemporaryDirectory() as folder, \
             concurrent.futures.ThreadPoolExecutor(camera_facing.WORKERS) as pool:
         images = []
@@ -139,7 +149,7 @@ def look(facings, chosen, day, model, path):
         for job in concurrent.futures.as_completed(jobs):
             try:
                 views, _ = job.result()
-            except Exception as exc:  # not recorded, so these cameras come up again tomorrow
+            except Exception as exc:  # not recorded, so these cameras keep their place in line for tomorrow
                 print(f"claude: {exc}", file=sys.stderr)
                 continue
             worked += 1
