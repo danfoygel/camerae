@@ -24,6 +24,8 @@ App (SwiftUI, iOS 18+)
   SearchView    from/to with MKLocalSearchCompleter autocomplete, "Current Location", saved Home
   RoutePlanner  MKDirections (with alternates) → RouteGeometry → RouteMatcher (CamCore), per route
   RouteView     route picker, Map with routes + camera dots, ordered camera list
+  FullScreenCamera  the open camera in landscape; the only time the app leaves portrait
+                (LandscapeAllowed), swipes step through the route or the site's views
   CameraRow     snapshot that refreshes only while on screen; tap to expand; OFFLINE badge
   FeedHealth    cameras whose latest snapshot was a DOT "unavailable" image
   LivePlayback  one shared AVPlayer that moves to the selected camera

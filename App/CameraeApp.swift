@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct CameraeApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var catalog = CatalogStore()
     @State private var playback = LivePlayback()
     @State private var health = FeedHealth()

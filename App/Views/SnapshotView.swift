@@ -9,6 +9,8 @@ struct SnapshotView: View {
     let refreshSeconds: Int
     /// Spell out "Camera offline" beside the icon; thumbnails are too small for it.
     var showsOfflineText = false
+    /// Show the whole image on black instead of cropping it to fill.
+    var fullScreen = false
 
     @Environment(FeedHealth.self) private var health
     @State private var image: UIImage?
@@ -16,7 +18,7 @@ struct SnapshotView: View {
 
     var body: some View {
         ZStack {
-            Color(.secondarySystemBackground)
+            fullScreen ? Color.black : Color(.secondarySystemBackground)
             if health.isOffline(camera.id) {
                 // Never show the DOT's error image itself: it reads like a live frame.
                 VStack(spacing: 6) {
@@ -25,7 +27,7 @@ struct SnapshotView: View {
                 }
                 .foregroundStyle(.secondary)
             } else if let image {
-                Image(uiImage: image).resizable().scaledToFill()
+                Image(uiImage: image).resizable().aspectRatio(contentMode: fullScreen ? .fit : .fill)
             } else if failed || camera.snapshotURL == nil {
                 Image(systemName: "video.slash").foregroundStyle(.secondary)
             } else {
