@@ -114,8 +114,8 @@ struct RouteCameraDetails: View {
                 if site.views.count > 1 {
                     Badge(text: "\(site.views.count) VIEWS", color: .blue)
                 }
-                Text(direction).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
+            Text(direction).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
             if let traffic { TrafficLabel(reading: traffic) }
         }
     }
@@ -126,13 +126,14 @@ struct RouteCameraDetails: View {
         return parts.joined(separator: " · ")
     }
 
-    /// Which way the camera looks relative to the route, or the route's heading when unknown.
+    /// Where to find your side of the road in the picture. Traffic keeps right, so your lanes are
+    /// on the right when the camera looks the way you're going, and on the left when it looks back.
     private var direction: String {
         switch view.facing {
-        case .ahead: "Looking ahead"
-        case .behind: "Looking back"
+        case .ahead: "Your lanes: right side, moving away"
+        case .behind: "Your lanes: left side, coming toward you"
         case .side: "Looking \(view.viewCompass ?? "")"
-        case nil: "Heading \(view.travelCompass)"
+        case nil: "Camera direction unknown"
         }
     }
 }

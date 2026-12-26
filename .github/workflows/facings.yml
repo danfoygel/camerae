@@ -1,0 +1,59 @@
+# Learns which way unlabeled cameras look, a batch a day, and records it as facings.json in the
+# public danfoygel/camerae-catalog repo. The next Catalog run copies settled facings into the
+# catalog. Separate from that workflow because it needs daylight, and Catalog runs at night.
+#
+# Secrets: CATALOG_DEPLOY_KEY (see catalog.yml) and CLAUDE_CODE_OAUTH_TOKEN. Each run spends
+# that Claude login's usage: about $1 a day at API prices for 150 cameras.
+
+name: Facings
+
+on:
+  schedule:
+    - cron: "17 19 * * *"  # late morning Pacific, early afternoon Central
+  workflow_dispatch:
+
+# Shared with Catalog: both replace camerae-catalog's one commit, so they mustn't overlap.
+concurrency:
+  group: catalog
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check out the published catalog
+        uses: actions/checkout@v5
+        with:
+          repository: danfoygel/camerae-catalog
+          ssh-key: ${{ secrets.CATALOG_DEPLOY_KEY }}
+          path: published
+
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Look at cameras
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: >-
+          python3 tools/update_facings.py --catalog published/v1/cameras.json
+          --facings published/facings.json --cameras 150
+
+      - name: Publish
+        run: |
+          cd published
+          git add facings.json
+          if git diff --cached --quiet; then
+            echo "Nothing changed; nothing to publish."
+            exit 0
+          fi
+          # One commit, force-pushed, as in catalog.yml.
+          git checkout -q --orphan next
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "Facings updated $(date -u +%FT%TZ)"
+          git push --force origin next:main

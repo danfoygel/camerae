@@ -29,6 +29,18 @@ struct CatalogTests {
         #expect(catalog.cameras[0].hlsURL == nil)
     }
 
+    @Test func readsFacingWhenTheCatalogHasOne() throws {
+        let json = """
+        {"version":1,"generatedAt":"2027-01-10T00:00:00+00:00","sources":[],
+         "cameras":[{"id":"a","source":"s","name":"I-5 : Main St","lat":38,"lon":-121,"snapshotRefreshSeconds":60,"facing":172},
+                    {"id":"b","source":"s","name":"I-5 : Main St","lat":38,"lon":-121,"snapshotRefreshSeconds":60},
+                    {"id":"c","source":"s","name":"Looking North","lat":38,"lon":-121,"snapshotRefreshSeconds":60,"facing":172}]}
+        """
+        let cameras = try CameraCatalog.decode(from: Data(json.utf8)).cameras
+        // The name outranks the worked-out facing.
+        #expect(cameras.map(\.viewBearing) == [172, nil, 0])
+    }
+
     @Test func listsSourcesAsCoverage() {
         let sources = ["California (Caltrans)", "Nevada (NDOT)", "Illinois (IDOT)"].map {
             CameraCatalog.Source(id: $0, name: $0, attribution: "", infoURL: nil)
