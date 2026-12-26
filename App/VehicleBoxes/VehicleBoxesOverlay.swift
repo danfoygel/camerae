@@ -139,7 +139,8 @@ private extension Detection {
     }
 }
 
-/// Boxes around the vehicles in the video, which fills the view without cropping.
+/// Boxes around the vehicles in the video, which fills the view without cropping: yellow for cars,
+/// cyan for buses and trucks.
 struct VehicleBoxesOverlay: View {
     let player: AVPlayer
     @State private var watcher = VehicleWatcher()
@@ -159,7 +160,8 @@ struct VehicleBoxesOverlay: View {
                     let part = box.rect(after: ahead)
                     let rect = CGRect(x: video.minX + part.minX * video.width, y: video.minY + part.minY * video.height,
                                       width: part.width * video.width, height: part.height * video.height)
-                    context.stroke(Path(roundedRect: rect, cornerRadius: 2), with: .color(.yellow), lineWidth: 1.5)
+                    let color: Color = box.isCar ? .yellow : .cyan
+                    context.stroke(Path(roundedRect: rect, cornerRadius: 2), with: .color(color), lineWidth: 1.5)
                     // The nearest vehicles come first: where labels would overlap, theirs win.
                     guard let id = box.id, let speed = watcher.speeds[id] else { continue }
                     let text = context.resolve(Text("~\(speed.milesPerHour)").font(.system(size: 10, weight: .bold).monospacedDigit())
@@ -170,7 +172,7 @@ struct VehicleBoxesOverlay: View {
                                        y: above > video.minY ? above : rect.maxY + 1, width: textSize.width + 6, height: textSize.height)
                     guard !taken.contains(where: { $0.intersects(label) }) else { continue }
                     taken.append(label)
-                    context.fill(Path(roundedRect: label, cornerRadius: 3), with: .color(watcher.isRough ? .gray : .yellow))
+                    context.fill(Path(roundedRect: label, cornerRadius: 3), with: .color(watcher.isRough ? .gray : color))
                     context.draw(text, in: label.insetBy(dx: 3, dy: 0))
                 }
             }

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Prototype, step 2: which way does each camera look?
+"""Which way does each camera look?
 
 Shows snapshots to Claude and asks only where the nearest lanes are: left or right of the
 road's center line. With the pole's side of the road from camera_side.py, that gives the
 facing: nearest lanes on the right means the camera looks the way they travel, on the left
 means it looks against them.
 
+update_facings.py uses this every day. Run on its own, it measures how well this works:
 --score runs on cameras whose names state a facing ("Looking North") and reports accuracy.
 Claude is never told a camera's name, road or side.
 
@@ -170,6 +171,8 @@ def facing(side, view):
         return None, "lanes unclear"
     if view["near_traffic"] != "unclear" and (view["near_traffic"] == "away") != (view["near_lanes"] == "right"):
         return None, "lanes and vehicles disagree"
+    if view["printed_carriageway"] != "none" and angle(side["bearing"], BEARINGS[view["printed_carriageway"]]) > 120:
+        return None, "picture names the other side"
     return (side["bearing"] if view["near_lanes"] == "right" else (side["bearing"] + 180) % 360), "answered"
 
 

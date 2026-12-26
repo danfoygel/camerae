@@ -5,7 +5,7 @@ import Foundation
 public struct VehicleBox: Equatable, Sendable {
     public var rect: CGRect
     public var score: Float
-    /// Not a truck or bus.
+    /// A car, rather than a bus or a truck, as this frame has it: a followed box doesn't keep an earlier call.
     public var isCar: Bool
     /// Which vehicle this is, when something follows them.
     public var id: Int?
@@ -33,6 +33,7 @@ public struct VehicleBox: Equatable, Sendable {
 public enum VehicleBoxes {
     /// COCO's ids for car, bus and truck, as the detector numbers its classes.
     static let vehicleClasses = [3, 6, 8]
+    static let carClass = 3
     /// A new box needs this much confidence...
     static let appears: Float = 0.4
     /// ...and one already on screen keeps showing down to this, so boxes don't flicker.
@@ -44,13 +45,14 @@ public enum VehicleBoxes {
         guard classes > vehicleClasses.max()!, boxes.count / 4 == logits.count / classes else { return [] }
         var found: [VehicleBox] = []
         for i in 0..<boxes.count / 4 {
-            let kind = vehicleClasses.max { logits[i * classes + $0] < logits[i * classes + $1] }!
-            let score = 1 / (1 + exp(-logits[i * classes + kind]))
+            let best = vehicleClasses.max { logits[i * classes + $0] < logits[i * classes + $1] }!
+            let logit = logits[i * classes + best]
+            let score = 1 / (1 + exp(-logit))
             guard score >= stays else { continue }
             let (x, y, w, h) = (boxes[i * 4], boxes[i * 4 + 1], boxes[i * 4 + 2], boxes[i * 4 + 3])
             let rect = CGRect(x: CGFloat(x - w / 2), y: CGFloat(y - h / 2), width: CGFloat(w), height: CGFloat(h))
                 .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
-            if !rect.isEmpty { found.append(VehicleBox(rect: rect, score: score, isCar: kind == 3)) }
+            if !rect.isEmpty { found.append(VehicleBox(rect: rect, score: score, isCar: best == carClass)) }
         }
         var kept: [VehicleBox] = []
         for box in found.sorted(by: { $0.score > $1.score }) where !kept.contains(where: { overlap($0.rect, box.rect) > 0.6 }) {

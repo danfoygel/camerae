@@ -15,11 +15,14 @@ Sources:
             counties, snapshots only.
 
 Usage: python3 tools/build_catalog.py [--out catalog/cameras.json] [--only caltrans,nevada,illinois]
-           [--stream-health FILE --stream-check-minutes N] [--fallback PUBLISHED]
+           [--stream-health FILE --stream-check-minutes N] [--fallback PUBLISHED] [--facings FILE]
 
 A full stream check takes over an hour from GitHub's runners, so the scheduled build passes
 --stream-health and a time budget: each run probes the streams checked longest ago, and the
 file carries every stream's last result forward.
+
+--facings names the record tools/update_facings.py keeps of which way cameras look. A camera
+with a settled facing gets it as `facing`, degrees from north; the others have no such key.
 
 When a whole source fails (an error, or no cameras at all), --fallback names the last
 published catalog and that source's cameras are copied from it, so one blocked feed doesn't
@@ -385,6 +388,17 @@ def fetch_source(source_id, fallback):
     return kept
 
 
+def add_facings(cameras, facings):
+    """Set `facing` on cameras whose facing is settled, and clear it on the rest: ones copied
+    from the published catalog may carry an old one."""
+    for cam in cameras:
+        cam.pop("facing", None)
+        entry = facings.get(cam["id"])
+        if entry and "facing" in entry and (entry["lat"], entry["lon"]) == (cam["lat"], cam["lon"]):
+            cam["facing"] = entry["facing"]
+    print(f"facings: {sum('facing' in c for c in cameras)} cameras", file=sys.stderr)
+
+
 ADAPTERS = {"caltrans": caltrans_cameras, "nevada": nevada_cameras, "illinois": illinois_cameras}
 
 STREAM_CHECK_WORKERS = 3
@@ -476,6 +490,8 @@ def main():
                         help="start no new stream probe after N minutes")
     parser.add_argument("--fallback", metavar="PUBLISHED",
                         help="the last published catalog, to copy a failed source's cameras from")
+    parser.add_argument("--facings", metavar="FILE",
+                        help="which way cameras look, as recorded by update_facings.py")
     args = parser.parse_args()
 
     wanted = args.only.split(",") if args.only else list(ADAPTERS)
@@ -502,6 +518,12 @@ def main():
         if args.stream_health:
             with open(args.stream_health, "w") as f:
                 json.dump(health, f, indent=0, sort_keys=True)
+
+    facings = {}
+    if args.facings and os.path.exists(args.facings):
+        with open(args.facings) as f:
+            facings = json.load(f)
+    add_facings(unique, facings)
 
     catalog = {
         "version": CATALOG_VERSION,

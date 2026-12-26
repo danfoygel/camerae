@@ -55,11 +55,10 @@ public struct RouteCamera: Identifiable, Sendable, Hashable {
     public var eta: TimeInterval
     /// Direction of travel at the camera, degrees from north.
     public var travelBearing: Double
-    /// Direction the camera looks, degrees from north, when its name says.
+    /// Direction the camera looks, degrees from north, when known.
     public var viewBearing: Double?
     public var reason: Reason
 
-    public var travelCompass: String { Geo.compassLabel(travelBearing) }
     public var viewCompass: String? { viewBearing.map(Geo.compassLabel) }
 
     public enum Facing: Sendable {

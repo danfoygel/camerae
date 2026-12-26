@@ -66,6 +66,7 @@ streams directly. Native apps aren't subject to browser CORS rules.
   (Caltrans often has a view each way from one pole or intersection). The view direction comes
   from the name ("Looking North", "East View", `T256E --`, "- North", "(N)"). The view looking
   the way the route travels is shown first; unlabeled views rank above ones known to look back.
+  When the name doesn't say, the catalog's `facing` is used, if it has one (see "Camera facings").
   The other views are a tap away in the expanded row.
 
 ### Traffic speeds
@@ -102,6 +103,16 @@ gzipped) with an ETag, caches it, and switches to it when it's newer than what i
   runners, so each run probes for 15 minutes, never-checked and oldest-checked streams first,
   and `stream-health.json` in the catalog repo carries every stream's last result forward.
   Each stream is rechecked about once a week, so a newly dead stream can take that long to drop.
+- **Camera facings.** A second workflow, Facings, runs late each morning Pacific and works out
+  which way unlabeled cameras look. `tools/camera_side.py` finds which side of the road the pole
+  is on from OpenStreetMap, and `tools/camera_facing.py` asks Claude whether the nearest lanes are
+  left or right of the center line; traffic keeps right, so together they give the facing.
+  `tools/update_facings.py` looks at 150 cameras a day and keeps the answers in `facings.json` in
+  the catalog repo. A facing reaches the catalog (`facing`, degrees from north) once answers from
+  three days agree, and is withdrawn if a later one disagrees, since operators turn some cameras.
+  Intersections, medians and overpasses are skipped. It spends the `CLAUDE_CODE_OAUTH_TOKEN`
+  login's usage, about $1 a day at API prices; `--cameras` in the workflow sets the pace. Nevada
+  gets none while nvroads.com refuses GitHub's runners. Tests: `python3 tools/test_facings.py`.
 - **Unchanged builds** (only `generatedAt` differs) leave the catalog file alone, so phones'
   ETags stay valid. Each publish is a single force-pushed commit, so the public repo never
   grows.
@@ -187,6 +198,8 @@ Release builds, so the App Store and TestFlight, have no button, token or BugFil
 ## Vehicle boxes
 
 Debug builds can draw boxes around the cars, buses and trucks in live video: tap the car button on a playing video.
+Cars are boxed in yellow, buses and trucks in cyan. Each frame makes its own call, on purpose, so a vehicle that's
+near the line, like a pickup, can change color as it goes.
 It's off until then, remembers your choice, and `-vehicleBoxes YES` turns it on at launch. Release builds have no
 button, model or speed estimator, which `tools/check_release_build.sh` checks.
 
