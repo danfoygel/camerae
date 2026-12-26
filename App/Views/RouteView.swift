@@ -9,6 +9,7 @@ struct RouteView: View {
     @Environment(LivePlayback.self) private var playback
     @Environment(VideoAccess.self) private var access
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @State private var traffic = RouteTraffic()
     @State private var optionID = 0
     /// The expanded site.
     @State private var selectedID: String?
@@ -73,6 +74,11 @@ struct RouteView: View {
         .onChange(of: selectedView?.id, updatePlayback)
         .onChange(of: access.hasVideo, updatePlayback)
         .onDisappear { playback.stop() }
+        // The open camera's row may be off screen while it's full screen.
+        .task(id: TrafficTask(option: optionID, site: selectedID)) {
+            guard let site = option.sites.first(where: { $0.id == selectedID }) else { return }
+            await traffic.keepUpdated(site, on: option)
+        }
         // For the blue dot; a no-op once the user has answered the prompt.
         .task { try? await CurrentLocation.shared.ensureAuthorized() }
     }
@@ -81,7 +87,8 @@ struct RouteView: View {
         if let site = sites.first(where: { $0.id == selectedID }) {
             let view = view(of: site)
             FullScreenCamera(camera: view.camera, onStep: { step(by: $0) }) {
-                RouteCameraDetails(site: site, view: view, number: numbers[site.id] ?? 0)
+                RouteCameraDetails(site: site, view: view, number: numbers[site.id] ?? 0,
+                                   traffic: traffic.reading(for: site, on: option))
             } viewPicker: {
                 if site.views.count > 1 {
                     RouteViewPicker(site: site, view: view) { chosenViews[site.id] = $0 }
@@ -112,9 +119,8 @@ struct RouteView: View {
                 }
                 ForEach(sites) { site in
                     Annotation("", coordinate: view(of: site).camera.clLocation, anchor: .center) {
-                        CameraPin(number: numbers[site.id] ?? 0,
-                                  live: site.views.contains { $0.camera.hlsURL != nil },
-                                  selected: site.id == selectedID)
+                        RouteCameraPin(site: site, option: option, number: numbers[site.id] ?? 0,
+                                       selected: site.id == selectedID, traffic: traffic)
                             .onTapGesture { select(site.id) }
                     }
                     .annotationTitles(.hidden)
@@ -178,12 +184,16 @@ struct RouteView: View {
                         CameraRow(site: site,
                                   view: view(of: site),
                                   number: numbers[site.id] ?? 0,
+                                  traffic: traffic.reading(for: site, on: option),
                                   // Collapsed behind the full-screen camera, which has the player.
                                   isSelected: site.id == selectedID && !isFullScreen,
                                   onTap: { select(site.id == selectedID ? nil : site.id) },
                                   onChooseView: { chosenViews[site.id] = $0 },
                                   onStep: { step(by: $0) })
                         .id(site.id)
+                        .task(id: TrafficTask(option: optionID, site: site.id)) {
+                            await traffic.keepUpdated(site, on: option)
+                        }
                         Divider().padding(.leading)
                     }
                     attribution
@@ -206,6 +216,7 @@ struct RouteView: View {
         let lines = catalog.catalog?.sources.filter { sourceIDs.contains($0.id) }.map(\.attribution) ?? []
         return VStack(spacing: 2) {
             ForEach(lines, id: \.self) { Text($0) }
+            Text("Speeds are estimates from Apple Maps, averaged over about a mile around each camera.")
             Text(SearchView.drivingNotice).padding(.top, 6)
         }
         .multilineTextAlignment(.center)
@@ -254,6 +265,12 @@ struct RouteView: View {
     }
 }
 
+/// Restarts a site's speed updates when the route choice or the site changes.
+private struct TrafficTask: Equatable {
+    let option: Int
+    let site: String?
+}
+
 private struct RouteLine: Identifiable {
     let option: PlannedRoute.Option
     let selected: Bool
@@ -297,11 +314,30 @@ private extension CGPoint {
     }
 }
 
+/// A site's pin with its traffic. It reads the speed itself because MapKit doesn't redraw an
+/// annotation when only an observed value used by the surrounding map changes.
+private struct RouteCameraPin: View {
+    let site: RouteSite
+    let option: PlannedRoute.Option
+    let number: Int
+    let selected: Bool
+    let traffic: RouteTraffic
+
+    var body: some View {
+        CameraPin(number: number,
+                  live: site.views.contains { $0.camera.hlsURL != nil },
+                  selected: selected,
+                  congestion: traffic.reading(for: site, on: option)?.congestion)
+    }
+}
+
 struct CameraPin: View {
     /// Route order, shown on the selected pin; without one it shows a camera icon.
     var number: Int?
     let live: Bool
     let selected: Bool
+    /// Traffic at the camera, shown as a ring outside the white one.
+    var congestion: TrafficReading.Congestion?
 
     var body: some View {
         // Unselected cameras are dots so a long route stays legible; the selected one shows its number.
@@ -319,6 +355,11 @@ struct CameraPin: View {
         .frame(width: selected ? 28 : 11, height: selected ? 28 : 11)
         .background(Circle().fill(live ? Color.red : Color.gray))
         .overlay(Circle().stroke(.white, lineWidth: selected ? 3 : 1.5))
+        .background {
+            if let congestion {
+                Circle().fill(congestion.color).padding(selected ? -5 : -4)
+            }
+        }
         .shadow(radius: selected ? 4 : 1)
         .padding(selected ? 0 : 8) // keeps small dots tappable
         .contentShape(.circle)
