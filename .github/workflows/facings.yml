@@ -17,8 +17,10 @@ on:
   workflow_dispatch:
 
 # Shared with Catalog: both replace camerae-catalog's one commit, so they mustn't overlap.
+# Waiting runs queue; see catalog.yml.
 concurrency:
   group: catalog
+  queue: max
 
 permissions:
   contents: read

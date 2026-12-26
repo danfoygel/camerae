@@ -19,8 +19,11 @@ on:
       - tools/check_catalog.py
       - .github/workflows/catalog.yml
 
+# Shared with Facings. Without a queue, a newer waiting run cancels an older one, so a Facings run
+# could cost a day's catalog.
 concurrency:
   group: catalog
+  queue: max
 
 permissions:
   contents: read
