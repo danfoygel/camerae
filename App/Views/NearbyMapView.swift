@@ -122,7 +122,7 @@ struct NearbyMapView: View {
                 .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
             }
             .buttonStyle(.plain)
-            if !access.isSubscribed { upgrade }
+            if access.offersSubscription { upgrade }
             BugReportButton()
         }
         .padding(.horizontal).padding(.top, 4)

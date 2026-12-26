@@ -52,7 +52,7 @@ struct BugReportsRoot: ViewModifier {
         case .failed(let message): message
         case .ready(let catalog, _): "\(catalog.cameras.count) cameras, built \(catalog.generatedAt)"
         }
-        let video = if access.isSubscribed { "Subscribed" } else {
+        let video = if access.isUnlocked { "Unlocked" } else if access.isSubscribed { "Subscribed" } else {
             switch access.trialPhase {
             case .notStarted: "Trial not started"
             case .active: "In trial"
@@ -86,9 +86,9 @@ extension View {
 /// The bug button for a screen with no navigation bar, in Debug builds; nothing in Release.
 struct BugReportButton: View {
     /// Hide it with this rather than removing it: the open report belongs to the button, so a draft would go too.
-    var isShown = true
-    var file: String = #fileID
-    var line: Int = #line
+    let isShown: Bool
+    private let file: String
+    private let line: Int
 
     #if DEBUG
     private struct Capture: Identifiable {
@@ -98,6 +98,13 @@ struct BugReportButton: View {
 
     @State private var capture: Capture?
     #endif
+
+    /// `file` and `line` are defaulted here, not on the properties, so a report names the screen the button is on.
+    init(isShown: Bool = true, file: String = #fileID, line: Int = #line) {
+        self.isShown = isShown
+        self.file = file
+        self.line = line
+    }
 
     var body: some View {
         #if DEBUG
