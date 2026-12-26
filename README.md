@@ -38,6 +38,7 @@ CamCore (Swift package, no UIKit/MapKit)
                 road-name filters → ordered list with distance and ETA
   RoadRef       parses "I-80", "I80", "US50", "CA-99 N", "IL 53", "Hwy 50", "215 WB …"
   TrafficReading  the stretch of route around a camera, its speed and congestion level
+  TrafficSpeed  (its own module) speeds of the vehicles in the video; Debug builds only
   VideoTrial    the trial's phases: not started, running until start + 72 h, ended
   PlaceholderDetector  16×12 thumbnail compared against the stock error images in
                 Resources/Placeholders (the DOTs and counties send these as normal 200 OK images)
@@ -200,14 +201,43 @@ Debug builds can draw boxes around the cars, buses and trucks in live video: tap
 Cars are boxed in yellow, buses and trucks in cyan. Each frame makes its own call, on purpose, so a vehicle that's
 near the line, like a pickup, can change color as it goes.
 It's off until then, remembers your choice, and `-vehicleBoxes YES` turns it on at launch. Release builds have no
-button or model, which `tools/check_release_build.sh` checks.
+button, model or speed estimator, which `tools/check_release_build.sh` checks.
 
 - **On the device**: `App/VehicleBoxes` reads up to 15 frames a second from the player and runs them through RF-DETR
   Nano on the Neural Engine. No picture leaves the phone. The simulator uses the Mac's processor, about 0.1 s a frame.
 - **Following**: `VehicleBoxes` in CamCore works out how each box moves and draws it where the vehicle should be in the
   frame on screen, since finding vehicles takes longer than a frame. A vehicle gets its box the second time it's seen.
 - **What it misses**: many distant cars and those packed together in heavy traffic. Tested only on daytime video.
+- **Speeds**: each box shows its vehicle's speed, and a badge shows the middle speed each way (up is away from the
+  camera), its likely range and how many cars it's from. The dot is the confidence: green high, yellow medium, gray low.
+  See "Vehicle speeds" below.
 - **The model**: `VehicleDetector.mlpackage` (27 MB, Apache 2.0) comes from `App/VehicleBoxes/convert_model.py`.
+
+### Vehicle speeds
+
+`TrafficSpeed` (in the CamCore package, Debug builds only) needs no calibration. It assumes the cars are of typical size
+on a flat road, and searches for the camera zoom, tilt and height that make them match their boxes. That turns pixels
+into meters. It started as a port of `prototypes/speed`, whose README explains the method, and adds:
+
+- **Improves while you watch**: it solves again as more cars pass, up to the last 250, and starts over when the camera
+  turns (`ViewWatch`).
+- **Distant cars count for less**: their boxes are a few pixels, and roads curve and climb far away.
+- **A one-way limit**: a camera that would make traffic average over 80 mph is unlikely. Nothing pulls slow readings up.
+- **Trimmed boxes**: the app's detector draws distant cars slightly too big, so `Detection` corrects them.
+
+Checked against lane dashes, a known 48 ft apart, with the app's own detector (December 2026, daytime). "First" are the
+22 clips it was tuned on; "new" are 15 of those cameras recorded again later, with nothing changed for them:
+
+| | First: typical error | New: typical error |
+|---|---|---|
+| After 10 s | 8% | 5% |
+| After 20 s | 7% | 4% |
+| At the end (60-90 s) | 5% | 4% |
+| High confidence, worst | 14% (15 cameras) | 12% (13 cameras) |
+| True speed inside the range | 95% | 100% |
+
+- **Flat, zoomed-in views** often read 25-50% low, which looks like a slowdown. They nearly always get a gray dot.
+- **Not tested**: real traffic jams, night and rain.
 
 ## Data sources and caveats
 

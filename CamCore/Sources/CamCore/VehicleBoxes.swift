@@ -7,6 +7,8 @@ public struct VehicleBox: Equatable, Sendable {
     public var score: Float
     /// A car, rather than a bus or a truck, as this frame has it: a followed box doesn't keep an earlier call.
     public var isCar: Bool
+    /// Which vehicle this is, when something follows them.
+    public var id: Int?
     /// Whether the frame before had it too, so its motion is known.
     public internal(set) var isFollowed = false
     /// How fast the box's origin moves and its size grows, per second.
@@ -38,7 +40,7 @@ public enum VehicleBoxes {
     static let stays: Float = 0.25
 
     /// `boxes` holds center x, center y, width and height per candidate, in fractions of the frame;
-    /// `logits` holds `classes` values per candidate. The most confident come first.
+    /// `logits` holds `classes` values per candidate. One box per vehicle, the most confident first.
     public static func decode(boxes: [Float], logits: [Float], classes: Int) -> [VehicleBox] {
         guard classes > vehicleClasses.max()!, boxes.count / 4 == logits.count / classes else { return [] }
         var found: [VehicleBox] = []
@@ -52,15 +54,19 @@ public enum VehicleBoxes {
                 .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
             if !rect.isEmpty { found.append(VehicleBox(rect: rect, score: score, isCar: best == carClass)) }
         }
-        return found.sorted { $0.score > $1.score }
+        var kept: [VehicleBox] = []
+        for box in found.sorted(by: { $0.score > $1.score }) where !kept.contains(where: { overlap($0.rect, box.rect) > 0.6 }) {
+            kept.append(box)
+        }
+        return kept
     }
 
-    /// The boxes to show: one per vehicle, and unsure ones only where `previous`, `seconds` earlier,
+    /// The boxes to show, from one per vehicle: unsure ones only where `previous`, `seconds` earlier,
     /// already had one. Each learns how it moves from the box it had before.
     public static func shown(_ found: [VehicleBox], after previous: [VehicleBox], seconds: Double) -> [VehicleBox] {
         var kept: [VehicleBox] = []
         var earlier = previous
-        for var box in found where !kept.contains(where: { overlap($0.rect, box.rect) > 0.6 }) {
+        for var box in found {
             let match = earlier.indices
                 .map { (index: $0, distance: distance(from: earlier[$0].rect(after: seconds), to: box.rect)) }
                 .filter { $0.distance < 1 }

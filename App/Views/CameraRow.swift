@@ -199,7 +199,7 @@ struct ExpandedMedia: View {
                         // while loading, that press can't reach its own pause control.
                         .allowsHitTesting(playback.status == .playing)
                     #if DEBUG
-                    if playback.status == .playing { VehicleBoxesLayer(player: playback.player) }
+                    if playback.status == .playing { VehicleBoxesLayer(player: playback.player, isFullScreen: fullScreen) }
                     #endif
                     if playback.status == .loading {
                         ProgressView().tint(.white).padding(8).background(.black.opacity(0.5), in: .circle)
