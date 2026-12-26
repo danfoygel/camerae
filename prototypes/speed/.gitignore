@@ -1,0 +1,3 @@
+.venv/
+clips/
+.pytest_cache/
