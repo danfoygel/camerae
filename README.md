@@ -79,7 +79,8 @@ speed on the camera's row, with a colored ring on its pin.
 - A drive whose distance is more than 5% off the stretch was a detour (an endpoint landed on
   another road). It's retried over 3 km, then left without a speed.
 - MapKit starts refusing requests at about 50 a minute, so only rows on screen load, at most 30
-  requests a minute, and refresh every 5 minutes. Apple's terms don't allow storing map data or
+  requests a minute, and refresh every 5 minutes. Off screen they aren't refreshed, and any speed
+  disappears once it's 10 minutes old. Apple's terms don't allow storing map data or
   fetching it in bulk: speeds stay in memory and appear only beside the route's map.
 
 ### The catalog

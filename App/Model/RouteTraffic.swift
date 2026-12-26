@@ -16,10 +16,12 @@ final class RouteTraffic {
     private static let stretchLengths = [2_000.0, 3_000]
 
     private static let maxAge: TimeInterval = 5 * 60
-    /// Past this age a speed that can't be refreshed is hidden rather than shown as current.
+    /// Past this age a speed is hidden rather than shown as current: its camera is off screen, or
+    /// refreshing it keeps failing.
     private static let expiry: TimeInterval = 10 * 60
 
     private var readings: [Key: TrafficReading] = [:]
+    /// When each site's drive time was measured, including those that gave no speed.
     @ObservationIgnored private var updated: [Key: Date] = [:]
     /// Recent drive times, shared so planning the same trip again doesn't ask for them again.
     private static var current = EstimateCache(maxAge: maxAge)
@@ -27,7 +29,21 @@ final class RouteTraffic {
     @ObservationIgnored private var loading: Set<Key> = []
 
     func reading(for site: RouteSite, on option: PlannedRoute.Option) -> TrafficReading? {
-        readings[Key(option: option.id, site: site.id)]
+        let key = Key(option: option.id, site: site.id)
+        guard let reading = readings[key], !isExpired(key) else { return nil }
+        return reading
+    }
+
+    /// Removes old speeds until the task is cancelled. Time passing doesn't redraw a view, so
+    /// this is what takes them off the pins and rows.
+    func removeExpired() async {
+        while (try? await Task.sleep(for: .seconds(30))) != nil {
+            for key in readings.keys where isExpired(key) { readings[key] = nil }
+        }
+    }
+
+    private func isExpired(_ key: Key) -> Bool {
+        updated[key].map { Date.now.timeIntervalSince($0) >= Self.expiry } ?? true
     }
 
     /// Loads the site's speed and refreshes it until the task is cancelled, which SwiftUI does
@@ -60,26 +76,30 @@ final class RouteTraffic {
     private func load(_ stretches: [RouteStretch], key: Key) async {
         do {
             var reading: TrafficReading?
+            var measured = Date.now
             for stretch in stretches {
                 let now: TrafficReading.Estimate
                 if let recent = Self.current[stretch] {
-                    now = recent
+                    now = recent.estimate
+                    measured = recent.date
                 } else {
                     now = try await Self.estimate(stretch, departing: nil)
-                    Self.current[stretch] = now
+                    measured = .now
+                    Self.current[stretch] = .init(estimate: now, date: measured)
                 }
                 guard TrafficReading(stretch: stretch, now: now, overnight: nil) != nil else { continue }
                 // A failure here still leaves a speed to show.
                 if Self.overnight[stretch] == nil {
-                    Self.overnight[stretch] = try? await Self.estimate(stretch, departing: Self.nextNight)
+                    Self.overnight[stretch] = (try? await Self.estimate(stretch, departing: Self.nextNight))
+                        .map { .init(estimate: $0, date: .now) }
                 }
-                reading = TrafficReading(stretch: stretch, now: now, overnight: Self.overnight[stretch])
+                reading = TrafficReading(stretch: stretch, now: now, overnight: Self.overnight[stretch]?.estimate)
                 break
             }
             readings[key] = reading
-            updated[key] = .now
+            updated[key] = measured
         } catch {
-            if let last = updated[key], Date.now.timeIntervalSince(last) > Self.expiry { readings[key] = nil }
+            // The last speed stays until it expires.
         }
     }
 
@@ -102,16 +122,21 @@ final class RouteTraffic {
 
 /// Drive times by stretch, in memory only, dropped once they reach `maxAge`.
 private struct EstimateCache {
+    struct Entry {
+        let estimate: TrafficReading.Estimate
+        let date: Date
+    }
+
     let maxAge: TimeInterval
-    private var entries: [RouteStretch: (estimate: TrafficReading.Estimate, date: Date)] = [:]
+    private var entries: [RouteStretch: Entry] = [:]
 
     init(maxAge: TimeInterval) { self.maxAge = maxAge }
 
-    subscript(stretch: RouteStretch) -> TrafficReading.Estimate? {
-        get { entries[stretch].flatMap { Date.now.timeIntervalSince($0.date) < maxAge ? $0.estimate : nil } }
+    subscript(stretch: RouteStretch) -> Entry? {
+        get { entries[stretch].flatMap { Date.now.timeIntervalSince($0.date) < maxAge ? $0 : nil } }
         set {
             entries = entries.filter { Date.now.timeIntervalSince($0.value.date) < maxAge }
-            entries[stretch] = newValue.map { ($0, .now) }
+            entries[stretch] = newValue
         }
     }
 }
