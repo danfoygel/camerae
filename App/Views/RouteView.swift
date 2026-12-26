@@ -149,7 +149,8 @@ struct RouteView: View {
             .onTapGesture { point in
                 if let tapped = alternative(near: point, proxy: proxy) { choose(tapped) }
             }
-            .onMapCameraChange(frequency: .continuous) { updateCasing(proxy) }
+            .onMapCameraChange(frequency: .continuous) { hideOutgrownCasing(proxy) }
+            .onMapCameraChange(frequency: .onEnd) { updateCasing(proxy) }
             .onChange(of: optionID) { updateCasing(proxy) }
         }
         .overlay(alignment: .bottomTrailing) {
@@ -264,15 +265,27 @@ struct RouteView: View {
         withAnimation { position = .automatic }
     }
 
-    /// Redraws the chosen route's edges when the zoom has changed enough to move them off its band.
+    /// Takes the chosen route's edges off the map while it zooms well away from the zoom they were
+    /// drawn for. MapKit takes a moment to draw a line, so redrawing them all the way through a quick
+    /// zoom would leave them trailing far from the route; they come back once the map settles.
+    private func hideOutgrownCasing(_ proxy: MapProxy) {
+        guard let casing, let scale = mapScale(proxy), abs(log2(scale / casing.scale)) > 0.6 else { return }
+        self.casing = nil
+    }
+
+    /// Draws the chosen route's edges for the current zoom, unless they're already close to it.
     private func updateCasing(_ proxy: MapProxy) {
-        // Across the middle of the map, which is at least this big on every iPhone.
-        guard let a = proxy.convert(CGPoint(x: 100, y: 120), from: .local).map(MKMapPoint.init),
-              let b = proxy.convert(CGPoint(x: 200, y: 120), from: .local).map(MKMapPoint.init) else { return }
-        let scale = hypot(b.x - a.x, b.y - a.y) / 100
-        guard scale > 0 else { return }
-        if let casing, casing.option == optionID, abs(log2(scale / casing.scale)) < 0.15 { return }
+        guard let scale = mapScale(proxy) else { return }
+        if let casing, casing.option == optionID, abs(log2(scale / casing.scale)) < 0.1 { return }
         casing = RouteCasing(option: option, scale: scale)
+    }
+
+    /// Map points per screen point, measured across the middle of the map.
+    private func mapScale(_ proxy: MapProxy) -> Double? {
+        guard let a = proxy.convert(CGPoint(x: 100, y: 120), from: .local).map(MKMapPoint.init),
+              let b = proxy.convert(CGPoint(x: 200, y: 120), from: .local).map(MKMapPoint.init) else { return nil }
+        let scale = hypot(b.x - a.x, b.y - a.y) / 100
+        return scale > 0 ? scale : nil
     }
 
     /// The unselected route whose line passes within a finger's width of a map tap, if any.

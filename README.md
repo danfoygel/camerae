@@ -37,7 +37,7 @@ CamCore (Swift package, no UIKit/MapKit)
   RouteMatcher  grid-indexed corridor search → projection for distance along the route →
                 road-name filters → ordered list with distance and ETA
   RoadRef       parses "I-80", "I80", "US50", "CA-99 N", "IL 53", "Hwy 50", "215 WB …"
-  RouteOutline  the solid edges around the chosen route's band on the map, redone as it zooms
+  RouteOutline  the solid edges around the chosen route's band on the map, redone for each zoom
   TrafficReading  the stretch of route around a camera, its speed and congestion level
   TrafficSpeed  (its own module) speeds of the vehicles in the video; Debug builds only
   VideoTrial    the trial's phases: not started, running until start + 72 h, ended

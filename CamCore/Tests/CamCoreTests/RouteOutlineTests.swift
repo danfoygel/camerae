@@ -56,7 +56,7 @@ struct RouteOutlineTests {
         #expect(RouteOutline.around([[0, 0], [1, 1]], offset: 0).isEmpty)
     }
 
-    @Test func isQuickEnoughToRedoWhileZooming() {
+    @Test func isQuickEnoughToRedoAfterEachZoom() {
         // A cross-country route's worth of points.
         let line = (0..<20_000).map { SIMD2(Double($0), 200 * sin(Double($0) / 90)) }
         let elapsed = ContinuousClock().measure { _ = RouteOutline.around(line, offset: 5) }
