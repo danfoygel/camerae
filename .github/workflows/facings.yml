@@ -26,25 +26,39 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # Read without the deploy key: the repo is public, and the key shouldn't be on disk
+      # while Claude Code is installed and run.
       - name: Check out the published catalog
+        uses: actions/checkout@v5
+        with:
+          repository: danfoygel/camerae-catalog
+          persist-credentials: false
+          path: current
+
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+
+      # The time limit is shorter than the job's, so a slow run still publishes what it learned.
+      - name: Look at cameras
+        timeout-minutes: 20
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: >-
+          python3 tools/update_facings.py --catalog current/v1/cameras.json
+          --facings current/facings.json --cameras 150
+
+      - name: Check out the published catalog to push to
+        if: ${{ !cancelled() }}
         uses: actions/checkout@v5
         with:
           repository: danfoygel/camerae-catalog
           ssh-key: ${{ secrets.CATALOG_DEPLOY_KEY }}
           path: published
 
-      - name: Install Claude Code
-        run: npm install -g @anthropic-ai/claude-code
-
-      - name: Look at cameras
-        env:
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: >-
-          python3 tools/update_facings.py --catalog published/v1/cameras.json
-          --facings published/facings.json --cameras 150
-
       - name: Publish
+        if: ${{ !cancelled() }}
         run: |
+          cp current/facings.json published/facings.json
           cd published
           git add facings.json
           if git diff --cached --quiet; then

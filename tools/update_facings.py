@@ -100,8 +100,16 @@ def choose(facings, cameras, day, count):
     return sorted(ready, key=rank)[:count]
 
 
-def look(facings, chosen, day, model):
-    """Returns how many calls to Claude worked, and how many were made."""
+def save(facings, path):
+    """Replace the record in one step, so a run stopped partway leaves a readable file."""
+    with open(path + ".new", "w") as f:
+        json.dump(facings, f, indent=0, sort_keys=True)
+    os.replace(path + ".new", path)
+
+
+def look(facings, chosen, day, model, path):
+    """Saves after each call to Claude, so a run that is cut short keeps what it learned.
+    Returns how many calls worked, and how many were made."""
     with tempfile.TemporaryDirectory() as folder, \
             concurrent.futures.ThreadPoolExecutor(camera_facing.WORKERS) as pool:
         images = []
@@ -124,6 +132,7 @@ def look(facings, chosen, day, model):
                 bearing, _ = camera_facing.facing(facings[cid]["side"], view)
                 record(facings[cid], day, bearing)
                 answered += bearing is not None
+            save(facings, path)
     print(f"looked at {len(images)} of {len(chosen)} cameras, {answered} answers", file=sys.stderr)
     return worked, len(jobs)
 
@@ -148,9 +157,9 @@ def main():
     day = datetime.now(timezone.utc).date().isoformat()
     sync(facings, cameras)
     look_up_sides(facings, cameras, args.map_queries)
-    worked, calls = look(facings, choose(facings, cameras, day, args.cameras), day, args.model)
-    with open(args.facings, "w") as f:
-        json.dump(facings, f, indent=0, sort_keys=True)
+    save(facings, args.facings)
+    worked, calls = look(facings, choose(facings, cameras, day, args.cameras), day, args.model, args.facings)
+    save(facings, args.facings)
     print(f"{sum('facing' in e for e in facings.values())} settled facings", file=sys.stderr)
     if calls and not worked:
         sys.exit("every call to Claude failed; is CLAUDE_CODE_OAUTH_TOKEN still good?")
