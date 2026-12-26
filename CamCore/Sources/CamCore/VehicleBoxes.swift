@@ -5,7 +5,7 @@ import Foundation
 public struct VehicleBox: Equatable, Sendable {
     public var rect: CGRect
     public var score: Float
-    /// A car, rather than a bus or a truck.
+    /// A car, rather than a bus or a truck, as this frame has it: a followed box doesn't keep an earlier call.
     public var isCar: Bool
     /// Whether the frame before had it too, so its motion is known.
     public internal(set) var isFollowed = false
