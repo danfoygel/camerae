@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Refuse to publish a catalog that lost a big share of a source's cameras.
+"""Refuse to publish a catalog that lost a big share of a source's or Caltrans district's cameras.
 
-The builder skips a Caltrans district whose feed fails, and a source that fails outright
-when it has no published copy to fall back on, so one bad feed doesn't sink a local run. In
-the scheduled build that would push a hole in coverage to every phone, so the workflow runs
-this first and keeps the published copy when it fails.
+The builder skips a Caltrans district or a whole source whose feed fails when it has no
+published copy to fall back on, so one bad feed doesn't sink a local run. In the scheduled
+build that would push a hole in coverage to every phone, so the workflow runs this first and
+keeps the published copy when it fails. Caltrans districts are counted on their own too:
+most hold too small a share of Caltrans for a lost one to show in its total.
 
 Usage: python3 tools/check_catalog.py NEW [PUBLISHED] [--max-drop 0.2]
-Exits 1 if any source in PUBLISHED shrank by more than --max-drop in NEW, or is missing.
+Exits 1 if any source or Caltrans district in PUBLISHED shrank by more than --max-drop in NEW, or is missing.
 """
 
 import argparse
@@ -18,8 +19,12 @@ from collections import Counter
 
 
 def counts(path):
+    """Cameras per source, and per Caltrans district (the d4 in the id ca-d4-12)."""
     with open(path) as f:
-        return Counter(cam["source"] for cam in json.load(f)["cameras"])
+        cameras = json.load(f)["cameras"]
+    by_group = Counter(cam["source"] for cam in cameras)
+    by_group.update(f"caltrans {cam['id'].split('-')[1].upper()}" for cam in cameras if cam["source"] == "caltrans")
+    return by_group
 
 
 def main():
@@ -33,18 +38,18 @@ def main():
     if not new:
         sys.exit("check: the new catalog has no cameras")
     if not args.published or not os.path.exists(args.published):
-        print(f"check: nothing published yet; {sum(new.values())} cameras", file=sys.stderr)
+        print(f"check: nothing published yet; {sum(n for group, n in new.items() if ' ' not in group)} cameras", file=sys.stderr)
         return
 
     old = counts(args.published)
     failed = False
-    for source, before in sorted(old.items()):
-        after = new.get(source, 0)
+    for group, before in sorted(old.items()):
+        after = new.get(group, 0)
         ok = after >= before * (1 - args.max_drop)
         failed |= not ok
-        print(f"check: {source} {before} -> {after}{'' if ok else '  (too few)'}", file=sys.stderr)
+        print(f"check: {group} {before} -> {after}{'' if ok else '  (too few)'}", file=sys.stderr)
     if failed:
-        sys.exit(f"check: a source lost more than {args.max_drop:.0%} of its cameras; not publishing")
+        sys.exit(f"check: a source or district lost more than {args.max_drop:.0%} of its cameras; not publishing")
 
 
 if __name__ == "__main__":
