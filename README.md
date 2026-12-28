@@ -98,11 +98,17 @@ gzipped) with an ETag, caches it, and switches to it when it's newer than what i
   own `v<N>/` path, and the app reads only `CameraCatalog.schemaVersion`, so a breaking change
   goes in as a new version and older builds keep their old feed (it stops updating).
 - **Guard.** `tools/check_catalog.py` stops the publish if any source lost more than 20% of its
-  cameras, so a feed that's down at build time doesn't remove coverage from every phone.
+  cameras, so a feed that's down at build time doesn't remove coverage from every phone. It
+  counts cameras with live video the same way, so a bad stream check doesn't remove that either.
+  A stopped run saves no stream results, so the next one checks the same streams again.
 - **Stream check.** A full check of every HLS playlist takes over an hour from GitHub's
-  runners, so each run probes for 15 minutes, never-checked and oldest-checked streams first,
-  and `stream-health.json` in the catalog repo carries every stream's last result forward.
-  Each stream is rechecked about once a week, so a newly dead stream can take that long to drop.
+  runners, so each run probes for 15 minutes, and `stream-health.json` in the catalog repo
+  carries every stream's last result forward. A stream loses its video only once two runs have
+  found it dead (404 or 410), since a host in maintenance can answer 404 for streams that are
+  fine. After the first dead result it goes to the front of the next run; a 200 clears it, and a
+  timeout or other error changes nothing. Next come never-checked streams, then the ones checked
+  longest ago. Each stream is rechecked about once a week, so a newly dead stream can take that
+  long, and one more run, to drop. Tests: `python3 tools/test_stream_check.py`.
 - **Camera facings.** A second workflow, Facings, runs several times a day and works out
   which way unlabeled cameras look. `tools/camera_side.py` finds which side of the road the pole
   is on from OpenStreetMap, and `tools/camera_facing.py` asks Claude whether the nearest lanes are
