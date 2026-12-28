@@ -19,7 +19,8 @@ Usage: python3 tools/build_catalog.py [--out catalog/cameras.json] [--only caltr
 
 A full stream check takes over an hour from GitHub's runners, so the scheduled build passes
 --stream-health and a time budget: each run probes the streams checked longest ago, and the
-file carries every stream's last result forward.
+file carries every stream's last result forward. With that file, a stream loses its video only
+once two runs have found it dead; without it there's no other run to compare, so one is enough.
 
 --facings names the record tools/update_facings.py keeps of which way cameras look. A camera
 with a settled facing gets it as `facing`, degrees from north; the others have no such key.
@@ -419,6 +420,10 @@ DEAD_STATUSES = {404, 410}
 # probe must wait longer than that or every dead stream looks like a timeout.
 CONFIRM_TIMEOUT_S = 15
 
+# Runs that must find a stream dead before it loses its video: a host in maintenance can answer
+# 404 for every stream it has, and a dropped stream isn't rechecked for about a week.
+DEAD_RUNS = 2
+
 
 def answers_ok(url):
     """First-pass probe: True only for a quick, clean 200. Anything else is a suspect."""
@@ -430,61 +435,82 @@ def answers_ok(url):
         return False
 
 
-def confirmed_dead(url):
-    """True only when the playlist answers 404/410. Timeouts and other errors keep the
-    stream, since a false "dead" hides a working camera."""
+def confirm(url):
+    """Slower second probe: "live" for a 200, "dead" for a 404/410, and None for timeouts and
+    other errors, which settle nothing, since a false "dead" hides a working camera."""
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
         with urllib.request.urlopen(req, timeout=CONFIRM_TIMEOUT_S):
-            return False
+            return "live"
     except urllib.error.HTTPError as exc:
-        return exc.code in DEAD_STATUSES
+        return "dead" if exc.code in DEAD_STATUSES else None
     except Exception:
-        return False
+        return None
 
 
-def stream_dead(url):
-    """True if the playlist is gone. A quick probe settles most streams; anything but a clean
-    200 gets the slower confirm probe."""
-    return not answers_ok(url) and confirmed_dead(url)
+def probe(url):
+    """Whether a stream is "live" or "dead", or None when its answer settles nothing. A quick probe settles most
+    streams; anything but a clean 200 gets the slower confirm probe."""
+    return "live" if answers_ok(url) else confirm(url)
 
 
-def drop_dead_streams(cameras, health, minutes=None):
+def record_probe(entry, result, now, dead_runs):
+    """A stream's new health entry, from its last one ({} if it has none) and a probe's result.
+    Only a 200 clears its dead results, and only `dead_runs` of them make it dead. An entry from
+    before they were counted has none, and keeps its verdict until a 200."""
+    found_dead, dead = entry.get("deadRuns", 0), entry.get("dead", False)
+    if result == "live":
+        found_dead, dead = 0, False
+    elif result == "dead":
+        found_dead += 1
+        dead = dead or found_dead >= dead_runs
+    return {"checked": now, "dead": dead, "deadRuns": found_dead}
+
+
+def unconfirmed(entry):
+    """True for a stream found dead, but in too few runs to lose its video yet."""
+    return entry.get("deadRuns", 0) > 0 and not entry["dead"]
+
+
+def drop_dead_streams(cameras, health, minutes=None, dead_runs=DEAD_RUNS):
     """Clear hlsURL on cameras whose playlist is gone, so the app shows their snapshot
     instead of waiting on a stream that will never start. Feeds keep listing dead streams
     (e.g. Caltrans D7 returns 404 for some 'in service' cameras).
 
-    `health` maps each stream URL to its last result, {"checked": iso, "dead": bool}, and is
-    updated in place. Streams never checked go first, then the ones checked longest ago. With
-    `minutes`, no new probe starts after that budget, and the rest keep their last result."""
+    `health` maps each stream URL to {"checked": iso, "dead": bool, "deadRuns": n}, and is
+    updated in place. `deadRuns` counts the runs that found it dead since it last answered; at
+    `dead_runs` the stream is dead. Unconfirmed ones, with fewer, go first, so the next run settles
+    them; then streams never checked, then the ones checked longest ago. With `minutes`, no new probe
+    starts after that budget, and the rest keep their last result."""
     from concurrent.futures import ThreadPoolExecutor
 
     with_video = [c for c in cameras if c["hlsURL"]]
     urls = list(dict.fromkeys(c["hlsURL"] for c in with_video))
     for url in set(health) - set(urls):
         del health[url]  # the stream left the catalog
-    urls.sort(key=lambda u: health[u]["checked"] if u in health else "")
+    urls.sort(key=lambda u: (not unconfirmed(health[u]), health[u]["checked"]) if u in health else (True, ""))
 
     deadline = time.monotonic() + minutes * 60 if minutes else None
 
     def check(url):
         if deadline and time.monotonic() > deadline:
-            return None
-        return stream_dead(url)
+            return False, None
+        return True, probe(url)
 
     with ThreadPoolExecutor(max_workers=STREAM_CHECK_WORKERS) as pool:
         results = list(pool.map(check, urls))
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    probed = [(u, dead) for u, dead in zip(urls, results) if dead is not None]
-    for url, dead in probed:
-        health[url] = {"checked": now, "dead": dead}
+    probed = [(url, result) for url, (tried, result) in zip(urls, results) if tried]
+    for url, result in probed:
+        health[url] = record_probe(health.get(url, {}), result, now, dead_runs)
 
     for cam in with_video:
         if health.get(cam["hlsURL"], {}).get("dead"):
             cam["hlsURL"] = None
     unchecked = sum(1 for u in urls if u not in health)
-    print(f"stream check: probed {len(probed)} of {len(urls)} streams, {sum(d for _, d in probed)} found dead; "
-          f"{sum(1 for h in health.values() if h['dead'])} dead in all, {unchecked} never checked", file=sys.stderr)
+    print(f"stream check: probed {len(probed)} of {len(urls)} streams, {sum(r == 'dead' for _, r in probed)} found dead; "
+          f"{sum(1 for h in health.values() if h['dead'])} dead in all, "
+          f"{sum(1 for h in health.values() if unconfirmed(h))} to confirm next run, {unchecked} never checked", file=sys.stderr)
 
 
 def main():
@@ -523,7 +549,7 @@ def main():
         if args.stream_health and os.path.exists(args.stream_health):
             with open(args.stream_health) as f:
                 health = json.load(f)
-        drop_dead_streams(unique, health, args.stream_check_minutes)
+        drop_dead_streams(unique, health, args.stream_check_minutes, DEAD_RUNS if args.stream_health else 1)
         if args.stream_health:
             with open(args.stream_health, "w") as f:
                 json.dump(health, f, indent=0, sort_keys=True)
