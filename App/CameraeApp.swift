@@ -36,12 +36,14 @@ struct CameraeApp: App {
             if scenePhase == .background { wasInBackground = true }
             guard scenePhase == .active else { return }
             // Not after a mere glance at Control Center, which leaves the video playing.
-            if wasInBackground {
-                wasInBackground = false
-                playback.restart()
-            }
+            let isReturning = wasInBackground
+            wasInBackground = false
             Task { await catalog.refresh() }
-            Task { await access.refresh() }
+            Task {
+                await access.refresh()
+                // Only now: the trial or the subscription may have run out in the meantime.
+                if isReturning, access.hasVideo { playback.restart() }
+            }
         }
     }
 }
