@@ -60,11 +60,13 @@ final class CatalogStore {
 
         let current = catalog
         do {
-            let update = try await Task.detached(priority: .utility) {
-                try await Self.download(newerThan: current)
+            // Building the matcher takes long enough to stall the UI, so it happens here too.
+            let update = try await Task.detached(priority: .utility) { () -> (CameraCatalog, RouteMatcher)? in
+                guard let catalog = try await Self.download(newerThan: current) else { return nil }
+                return (catalog, RouteMatcher(cameras: catalog.cameras))
             }.value
-            if let update {
-                state = .ready(update, RouteMatcher(cameras: update.cameras))
+            if let (catalog, matcher) = update {
+                state = .ready(catalog, matcher)
             }
             lastRefresh = .now
         } catch {
