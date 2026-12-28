@@ -29,7 +29,8 @@ App (SwiftUI, iOS 18+)
   CameraRow     snapshot that refreshes only while on screen; tap to expand; OFFLINE badge
   RouteTraffic  estimated traffic speed at each camera on screen, from MapKit drive times
   FeedHealth    cameras whose latest snapshot was a DOT "unavailable" image
-  LivePlayback  one shared AVPlayer that moves to the selected camera
+  LivePlayback  one shared AVPlayer that moves to the selected camera, and reloads its stream when
+                the app returns from the background
   VideoAccess   Camerae Live subscription (StoreKit 2) and the 72-hour free trial; gates video
   PaywallView   SubscriptionStoreView, shown when play is pressed after the trial
 

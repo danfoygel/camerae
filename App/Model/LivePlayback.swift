@@ -22,6 +22,7 @@ final class LivePlayback {
     let player = AVPlayer()
     private(set) var cameraID: String?
     private(set) var status: Status = .idle
+    private var camera: Camera?
     private var observations: [NSKeyValueObservation] = []
     private var timeout: Task<Void, Never>?
 
@@ -34,6 +35,7 @@ final class LivePlayback {
         guard camera.id != cameraID else { return }
         reset()
         let id = camera.id
+        self.camera = camera
         cameraID = id
         status = .loading
 
@@ -62,8 +64,17 @@ final class LivePlayback {
         }
     }
 
+    /// Loads the selected camera's stream again, at the live edge. iOS pauses the player in the
+    /// background and nothing resumes it, which would leave an old frame up as if it were live.
+    func restart() {
+        guard let camera else { return }
+        cameraID = nil // or `play` would take the camera as already playing
+        play(camera)
+    }
+
     func stop() {
         reset()
+        camera = nil
         cameraID = nil
         status = .idle
     }
