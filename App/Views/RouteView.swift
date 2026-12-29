@@ -75,6 +75,13 @@ struct RouteView: View {
         .onChange(of: access.hasVideo, updatePlayback)
         .onDisappear { playback.stop() }
         .task { await traffic.removeExpired() }
+        #if DEBUG
+        .task {
+            guard let opened = LaunchCamera.take(from: option.sites) else { return }
+            chosenViews[opened.site.id] = opened.view.id
+            select(opened.site.id)
+        }
+        #endif
         // The open camera's row may be off screen while it's full screen.
         .task(id: TrafficTask(option: optionID, site: selectedID)) {
             guard let site = option.sites.first(where: { $0.id == selectedID }) else { return }
