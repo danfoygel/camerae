@@ -67,26 +67,43 @@ class DistrictFallback(unittest.TestCase):
 
 class Guard(unittest.TestCase):
     def check(self, new, published):
-        """check_catalog.py's exit message, or None when it lets the publish through."""
+        """check_catalog.py's exit message, or None when it lets the publish through.
+        What it printed is left in self.log."""
         with tempfile.TemporaryDirectory() as folder:
             paths = []
             for name, cameras in (("new", new), ("published", published)):
                 paths.append(os.path.join(folder, f"{name}.json"))
                 with open(paths[-1], "w") as f:
                     json.dump({"cameras": cameras}, f)
-            with mock.patch("sys.argv", ["check_catalog.py", *paths]), redirect_stderr(io.StringIO()):
+            with mock.patch("sys.argv", ["check_catalog.py", *paths]), \
+                    redirect_stderr(io.StringIO()) as log, redirect_stdout(io.StringIO()):
+                self.log = log.getvalue
                 try:
                     check_catalog.main()
                 except SystemExit as exit:
                     return exit.code
         return None
 
-    def test_a_lost_district_stops_the_publish(self):
-        big = [cam(f"ca-d4-{i}") for i in range(90)]
-        small = [cam(f"ca-d1-{i}") for i in range(10)]
-        self.assertIsNotNone(self.check(big, big + small))
-        self.assertIsNotNone(self.check(big + small[:7], big + small))
-        self.assertIsNone(self.check(big + small[:8], big + small))
+    def lose(self, lost, of):
+        """The check's answer when a district of this many cameras, small beside another, loses some."""
+        big = [cam(f"ca-d4-{i}") for i in range(900)]
+        district = [cam(f"ca-d1-{i}") for i in range(of)]
+        return self.check(big + district[lost:], big + district)
+
+    def test_a_district_past_both_limits_stops_the_publish(self):
+        for lost, of in ((11, 40), (21, 100), (40, 40)):
+            with self.subTest(lost=lost, of=of):
+                self.assertIsNotNone(self.lose(lost, of))
+
+    def test_a_small_district_drop_only_warns(self):
+        for lost, of in ((10, 40), (5, 21), (10, 10)):
+            with self.subTest(lost=lost, of=of):
+                self.assertIsNone(self.lose(lost, of))
+                self.assertIn(f"caltrans D1 dropped from {of} to {of - lost} cameras", self.log())
+
+    def test_a_district_within_the_share_passes_without_a_warning(self):
+        self.assertIsNone(self.lose(20, 100))
+        self.assertNotIn("dropped", self.log())
 
     def test_a_lost_source_still_stops_the_publish(self):
         published = [cam("ca-d4-1"), cam("nv-1", "nevada")]

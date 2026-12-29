@@ -6,13 +6,14 @@ The builder skips a Caltrans district or a whole source whose feed fails when it
 published copy to fall back on, so one bad feed doesn't sink a local run. In the scheduled
 build that would push a hole in coverage to every phone, so the workflow runs this first and
 keeps the published copy when it fails. Caltrans districts are counted on their own too:
-most hold too small a share of Caltrans for a lost one to show in its total. So are cameras
-with live video, per source: a stream check gone wrong clears their video but leaves the
-cameras.
+most hold too small a share of Caltrans for a lost one to show in its total. A district only
+stops the publish when it also lost more than 10 cameras, and a smaller drop is a warning:
+in a small district a few cameras out of service pass the share. Cameras with live video are
+counted per source too: a stream check gone wrong clears their video but leaves the cameras.
 
 Usage: python3 tools/check_catalog.py NEW [PUBLISHED] [--max-drop 0.2]
-Exits 1 if any source or Caltrans district in PUBLISHED lost more than --max-drop of its cameras,
-or any source that share of those with live video, in NEW, or is missing.
+Exits 1 if, in NEW, any source in PUBLISHED lost more than --max-drop of its cameras or of those
+with live video, or any Caltrans district lost more than --max-drop and more than 10 cameras.
 """
 
 import argparse
@@ -20,6 +21,11 @@ import json
 import os
 import sys
 from collections import Counter
+
+from build_catalog import warn
+
+# A Caltrans district stops the publish only when it also lost more cameras than this.
+DISTRICT_MIN_LOST = 10
 
 
 def counts(path):
@@ -33,13 +39,17 @@ def counts(path):
 
 
 def lost_too_many(what, new, old, max_drop):
-    """Print each group's count before and after; True if any dropped by more than max_drop."""
+    """Print each group's count before and after; True if any dropped by more than max_drop,
+    which for a district (the groups with a space) also takes more than DISTRICT_MIN_LOST."""
     failed = False
     for group, before in sorted(old.items()):
         after = new.get(group, 0)
-        ok = after >= before * (1 - max_drop)
-        failed |= not ok
-        print(f"check: {group} {what} {before} -> {after}{'' if ok else '  (too few)'}", file=sys.stderr)
+        over = after < before * (1 - max_drop)
+        blocks = over and (" " not in group or before - after > DISTRICT_MIN_LOST)
+        failed |= blocks
+        print(f"check: {group} {what} {before} -> {after}{'  (too few)' if blocks else ''}", file=sys.stderr)
+        if over and not blocks:
+            warn(f"check: {group} dropped from {before} to {after} {what}; publishing anyway")
     return failed
 
 
