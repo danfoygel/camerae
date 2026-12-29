@@ -83,7 +83,7 @@ Always high: `.github/`, product IDs and prices (`Camerae.storekit`), and signin
   xcrun simctl launch --terminate-running-process "$UDID" $ID -openCamera ca-d3-83; sleep 30
   xcrun simctl io "$UDID" screenshot camera.png
   # if nothing opened: it logs a line when the camera isn't there
-  xcrun simctl spawn "$UDID" log show --last 2m --predicate 'category == "launch"'
+  xcrun simctl spawn "$UDID" log show --last 2m --predicate 'subsystem == "com.camerae.app"'
   ```
 
   With `-from`/`-to`, `-openCamera` expands that camera's row on the route, and also takes the site's number there
