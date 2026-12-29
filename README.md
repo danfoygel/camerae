@@ -97,10 +97,13 @@ gzipped) with an ETag, caches it, and switches to it when it's newer than what i
 - **Schema versions.** `version` in the JSON is the schema. Each version is published at its
   own `v<N>/` path, and the app reads only `CameraCatalog.schemaVersion`, so a breaking change
   goes in as a new version and older builds keep their old feed (it stops updating).
-- **Guard.** `tools/check_catalog.py` stops the publish if any source lost more than 20% of its
-  cameras, so a feed that's down at build time doesn't remove coverage from every phone. It
-  counts cameras with live video the same way, so a bad stream check doesn't remove that either.
-  A stopped run saves no stream results, so the next one checks the same streams again.
+- **Guard.** A source that fails at build time keeps its published cameras, and so does a
+  single Caltrans district, so a feed that's down doesn't remove coverage from every phone.
+  `tools/check_catalog.py` also stops the publish if any source lost more than 20% of its
+  cameras, or any Caltrans district more than 20% and more than 10 cameras (a smaller district
+  drop is a warning on the run). It counts each source's cameras with live video too, so a bad
+  stream check doesn't remove that either. A stopped run saves no stream results, so the next
+  one checks the same streams again. Tests: `python3 tools/test_catalog.py`.
 - **Stream check.** A full check of every HLS playlist takes over an hour from GitHub's
   runners, so each run probes for 15 minutes, and `stream-health.json` in the catalog repo
   carries every stream's last result forward. A stream loses its video only once two runs have

@@ -28,7 +28,8 @@ with a settled facing gets it as `facing`, degrees from north; the others have n
 When a whole source fails (an error, or no cameras at all), --fallback names the last
 published catalog and that source's cameras are copied from it, so one blocked feed doesn't
 stop the rest of the catalog from updating. In GitHub Actions this also leaves a warning on
-the run.
+the run. Caltrans fails district by district, so a district whose feed fails (or yields no
+cameras) keeps its own published cameras the same way.
 """
 
 import argparse
@@ -102,22 +103,28 @@ COMPASS = {"north": "N", "south": "S", "east": "E", "west": "W"}
 
 # --- Caltrans --------------------------------------------------------------
 
-def caltrans_cameras():
+def caltrans_cameras(published=()):
+    """Every district's cameras. A district that fails keeps its cameras from `published`,
+    Caltrans's part of the last published catalog, so it doesn't leave a hole in coverage."""
     cameras = []
     for d in CALTRANS_DISTRICTS:
         url = f"https://cwwp2.dot.ca.gov/data/d{d}/cctv/cctvStatusD{d:02d}.json"
-        try:
+        try:  # one bad district must not sink the build
             items = fetch_json(url)["data"]
-        except Exception as exc:  # one bad district must not sink the build
-            print(f"caltrans D{d}: {exc}", file=sys.stderr)
-            continue
-        kept = 0
-        for item in items:
-            cam = caltrans_camera(d, item["cctv"])
-            if cam:
-                cameras.append(cam)
-                kept += 1
-        print(f"caltrans D{d:02d}: {kept}/{len(items)} in service", file=sys.stderr)
+            district = [cam for cam in (caltrans_camera(d, item["cctv"]) for item in items) if cam]
+            problem = None if district else "no cameras"
+        except Exception as exc:
+            district, problem = [], f"{type(exc).__name__}: {exc}"
+        if problem:
+            district = [cam for cam in published if cam["id"].startswith(f"ca-d{d}-")]
+            if district:
+                warn(f"caltrans D{d:02d}: {problem}; keeping its {len(district)} cameras "
+                     "from the last published catalog")
+            else:
+                warn(f"caltrans D{d:02d}: {problem}; no published cameras to fall back on")
+        else:
+            print(f"caltrans D{d:02d}: {len(district)}/{len(items)} in service", file=sys.stderr)
+        cameras.extend(district)
         time.sleep(POLITE_DELAY_S)
     return cameras
 
@@ -374,19 +381,21 @@ def load_fallback(path):
 
 def fetch_source(source_id, fallback):
     """One source's cameras, or its last published ones if it fails outright."""
+    published = fallback.get(source_id, [])
     try:
-        cameras = ADAPTERS[source_id]()
+        # Caltrans also falls back district by district.
+        args = (published,) if source_id == "caltrans" else ()
+        cameras = ADAPTERS[source_id](*args)
         problem = None if cameras else "no cameras"
     except Exception as exc:
         cameras, problem = [], f"{type(exc).__name__}: {exc}"
     if not problem:
         return cameras
-    kept = fallback.get(source_id, [])
-    if kept:
-        warn(f"{source_id}: {problem}; keeping its {len(kept)} cameras from the last published catalog")
+    if published:
+        warn(f"{source_id}: {problem}; keeping its {len(published)} cameras from the last published catalog")
     else:
         warn(f"{source_id}: {problem}; no published cameras to fall back on")
-    return kept
+    return published
 
 
 def add_facings(cameras, facings):
@@ -515,7 +524,7 @@ def main():
     parser.add_argument("--stream-check-minutes", type=float, metavar="N",
                         help="start no new stream probe after N minutes")
     parser.add_argument("--fallback", metavar="PUBLISHED",
-                        help="the last published catalog, to copy a failed source's cameras from")
+                        help="the last published catalog, to copy a failed source's or district's cameras from")
     parser.add_argument("--facings", metavar="FILE",
                         help="which way cameras look, as recorded by update_facings.py")
     args = parser.parse_args()
