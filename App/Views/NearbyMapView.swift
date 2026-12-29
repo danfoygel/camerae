@@ -69,8 +69,14 @@ struct NearbyMapView: View {
         }
         .task {
             showCoverage()
+            #if DEBUG
+            if LaunchCamera.opensOnMap { return }
+            #endif
             await centerOnUser()
         }
+        #if DEBUG
+        .task(id: catalog.catalog?.generatedAt) { openLaunchCamera() }
+        #endif
     }
 
     @ViewBuilder private var fullScreenCamera: some View {
@@ -221,6 +227,15 @@ struct NearbyMapView: View {
             position = .camera(MapCamera(centerCoordinate: coordinate, distance: 50_000))
         }
     }
+
+    #if DEBUG
+    /// Opens the `-openCamera` camera's card, with the map centered on it.
+    private func openLaunchCamera() {
+        guard let camera = LaunchCamera.take(from: catalog.catalog) else { return }
+        position = .camera(MapCamera(centerCoordinate: camera.clLocation, distance: 12_000))
+        select(camera)
+    }
+    #endif
 
     private func showCoverage() {
         guard !centeredOnUser, !position.positionedByUser,

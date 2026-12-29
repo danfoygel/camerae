@@ -181,7 +181,10 @@ open Camerae.xcodeproj
 ```
 
 Development shortcut: launch with `-from "San Francisco, CA" -to "Reno, NV"` to plan a trip at
-startup (Xcode scheme → Arguments, or `xcrun simctl launch <device> com.camerae.app -from … -to …`).
+startup (Xcode scheme → Arguments, or `xcrun simctl launch <device> com.danfoygel.camerae -from … -to …`).
+In Debug builds, `-openCamera ca-d3-83` opens that camera's card on the map at startup. With `-from`/`-to` it expands
+the camera's row on the route instead, and also takes the site's number there (`-openCamera 5`). The ids are in
+`catalog/cameras.json`; one that isn't there logs a line and opens nothing.
 
 ## Bug reports
 

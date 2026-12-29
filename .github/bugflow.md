@@ -34,8 +34,8 @@ the weekly audit's here, labeled `audit`. The fixer writes the PRs; Dan, or the 
 - Matching, parsing and trial logic goes in CamCore, with a test that fails without the fix.
 - App Store builds in use read `v1/cameras.json`: a catalog change must still decode in them, and a breaking one needs
   a new schema version (README, "Schema versions").
-- `-showPaywall`, `-resetVideoTrial`, `-videoTrialSeconds` and setting `VideoAccess.isUnlocked` to true must stay inside
-  `#if DEBUG`.
+- `-showPaywall`, `-resetVideoTrial`, `-videoTrialSeconds`, `-openCamera` and setting `VideoAccess.isUnlocked` to true
+  must stay inside `#if DEBUG`.
 - BugFiler stays out of Release builds: `BugFilerUI` is imported and used only inside `#if DEBUG`, and `project.yml`
   keeps its `EXCLUDED_SOURCE_FILE_NAMES`. A new screen gets `.reportsBugs()`, or `BugReportButton` without a
   navigation bar.
@@ -73,18 +73,28 @@ Always high: `.github/`, product IDs and prices (`Camerae.storekit`), and signin
   xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/Camerae.app
   xcrun simctl privacy "$UDID" grant location $ID
   xcrun simctl location "$UDID" set 37.7749,-122.4194
-  # the home map around San Francisco, with a fresh trial
-  xcrun simctl launch --terminate-running-process "$UDID" $ID -resetVideoTrial YES; sleep 12
+  # the home map around San Francisco
+  xcrun simctl launch --terminate-running-process "$UDID" $ID; sleep 12
   xcrun simctl io "$UDID" screenshot map.png
   # a planned route with its camera list
   xcrun simctl launch --terminate-running-process "$UDID" $ID -from "San Francisco, CA" -to "Reno, NV"; sleep 14
   xcrun simctl io "$UDID" screenshot route.png
+  # a camera's card with live video
+  xcrun simctl launch --terminate-running-process "$UDID" $ID -openCamera ca-d3-83; sleep 30
+  xcrun simctl io "$UDID" screenshot camera.png
+  # if nothing opened: it logs a line when the camera isn't there
+  xcrun simctl spawn "$UDID" log show --last 2m --predicate 'category == "launch"'
   ```
 
+  With `-from`/`-to`, `-openCamera` expands that camera's row on the route, and also takes the site's number there
+  (`-openCamera 5`). `ca-d3-83` (Hwy 99 at Mack, Sacramento) had a clear live picture on Dec 26, 2026, but a stream
+  can answer and still show no picture, so look at one shot before taking a set. `-vehicleBoxes YES` turns on the
+  vehicle boxes.
+
   The data is live (MapKit, DOT cameras), so there's no sign to wait on: if a shot shows a spinner, take it again.
-  Other places work too: `-from`/`-to` take any address. A camera's card, an expanded row and the paywall need a tap;
-  without a way to tap, add a launch argument inside `#if DEBUG` in the fix's PR. The paywall can't load its products
-  when launched this way (`simctl` skips the StoreKit file): say so in the PR.
+  Other places work too: `-from`/`-to` take any address. The paywall needs a tap; without a way to tap, add a launch
+  argument inside `#if DEBUG` in the fix's PR. The paywall can't load its products when launched this way (`simctl`
+  skips the StoreKit file): say so in the PR.
 - **To try it** in the "Fix ready" comment: the place or route to enter, and what should now show.
 
 ## Ship
