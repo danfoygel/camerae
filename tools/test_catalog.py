@@ -90,13 +90,8 @@ class Guard(unittest.TestCase):
         district = [cam(f"ca-d1-{i}") for i in range(of)]
         return self.check(big + district[lost:], big + district)
 
-    def test_a_district_past_both_limits_stops_the_publish(self):
-        for lost, of in ((11, 40), (21, 100), (40, 40)):
-            with self.subTest(lost=lost, of=of):
-                self.assertIsNotNone(self.lose(lost, of))
-
-    def test_a_small_district_drop_only_warns(self):
-        for lost, of in ((10, 40), (5, 21), (10, 10)):
+    def test_a_district_drop_only_warns(self):
+        for lost, of in ((5, 21), (10, 10), (11, 40), (21, 100), (40, 40)):
             with self.subTest(lost=lost, of=of):
                 self.assertIsNone(self.lose(lost, of))
                 self.assertIn(f"caltrans D1 dropped from {of} to {of - lost} cameras", self.log())
@@ -104,6 +99,11 @@ class Guard(unittest.TestCase):
     def test_a_district_within_the_share_passes_without_a_warning(self):
         self.assertIsNone(self.lose(20, 100))
         self.assertNotIn("dropped", self.log())
+
+    def test_a_caltrans_wide_drop_still_stops_the_publish(self):
+        published = [cam(f"ca-d{d}-{i}") for d in (1, 4) for i in range(50)]
+        self.assertIsNotNone(self.check(published[21:], published))
+        self.assertIn("caltrans cameras 100 -> 79  (too few)", self.log())
 
     def test_a_lost_source_still_stops_the_publish(self):
         published = [cam("ca-d4-1"), cam("nv-1", "nevada")]
