@@ -218,7 +218,7 @@ extension Double {
     var milesPerHour: Int { Int((self * 3_600 / 1_609.344).rounded()) }
 }
 
-/// Traffic speed each way, from the cars seen so far.
+/// Traffic speed and vehicles a minute each way, from the cars seen so far.
 struct TrafficSpeedBadge: View {
     let estimate: SpeedEstimate?
     let cars: Int
@@ -250,6 +250,9 @@ struct TrafficSpeedBadge: View {
                     .foregroundStyle(.white.opacity(direction.confidence == .low ? 0.6 : 1))
                 Text(range).foregroundStyle(.white.opacity(0.85))
                 Text("\(direction.cars) cars").foregroundStyle(.white.opacity(0.65))
+                if let rate = direction.vehiclesPerMinute.map({ Int($0.rounded()) }) {
+                    Text("~\(rate)/min").accessibilityLabel("About \(rate) vehicles a minute")
+                }
                 Circle().fill(color).frame(width: 6, height: 6).accessibilityLabel(confidence)
             }
         }

@@ -116,6 +116,73 @@ struct SpeedEstimateTests {
     }
 }
 
+struct VehicleCountTests {
+    /// One every 1.6 seconds each way is 37.5 a minute, wherever the count starts.
+    @Test func countsEachDirection() throws {
+        let estimate = try #require(SpeedEstimate(Road(away: 65 * mph, toward: 45 * mph, seconds: 60).watched(for: 60)))
+        let rates = try estimate.directions.map { try #require($0.vehiclesPerMinute) }
+        #expect(rates.count == 2)
+        #expect(rates.allSatisfy { abs($0 - 37.5) < 5 })
+    }
+
+    @Test func tellsABusyWayFromAQuietOne() throws {
+        var road = Road(away: 65 * mph, toward: 60 * mph, seconds: 60)
+        // Two of three gone from one side.
+        road.cars = road.cars.enumerated().filter { $1.speed > 0 || $0 % 3 == 0 }.map(\.element)
+        let estimate = try #require(SpeedEstimate(road.watched(for: 60)))
+        #expect(estimate.directions.map(\.heading) == [.away, .toward])
+        #expect(abs(try #require(estimate.directions[0].vehiclesPerMinute) - 37.5) < 5)
+        #expect(abs(try #require(estimate.directions[1].vehiclesPerMinute) - 12.5) < 3)
+    }
+
+    @Test func saysNothingAtFirst() throws {
+        let estimate = try #require(SpeedEstimate(Road(away: 65 * mph, toward: 65 * mph, seconds: 40, gap: 0.8).watched(for: 8)))
+        #expect(!estimate.directions.isEmpty && estimate.directions.allSatisfy { $0.vehiclesPerMinute == nil })
+    }
+
+    /// A vehicle that crosses the picture in 2 seconds, starting at each of the given times.
+    private func tracker(_ starts: [Double], frames: some Sequence<Double>, isCar: Bool = true) -> VehicleTracker {
+        var tracker = VehicleTracker(width: 1280, height: 720)
+        for t in frames {
+            let found = starts.filter { (0..<2).contains(t - $0) }.map { start in
+                let x = 50 + 500 * (t - start)
+                return Detection(box: PixelBox(x1: x, y1: 300, x2: x + 60, y2: 350), score: 0.8, isCar: isCar)
+            }
+            _ = tracker.add(found, at: t)
+        }
+        return tracker
+    }
+
+    private func frames(_ from: Double, _ to: Double) -> [Double] { Array(stride(from: from, to: to, by: 1.0 / 15)) }
+
+    @Test func countsTrucks() {
+        #expect(tracker([3, 6, 9], frames: frames(0, 12), isCar: false).arrivals().vehicles.count == 3)
+    }
+
+    @Test func leavesOutThoseThereAtTheStart() {
+        #expect(tracker([-0.5, 3], frames: frames(0, 6)).arrivals().vehicles.count == 1)
+    }
+
+    /// While nobody watched, no time passed, and those in view on coming back aren't new.
+    @Test func leavesOutTheTimeNotWatched() {
+        let (vehicles, seconds) = tracker([3, 20, 59, 63], frames: frames(0, 10) + frames(60, 70)).arrivals()
+        #expect(vehicles.count == 2)
+        #expect(abs(seconds - 20) < 0.5)
+    }
+
+    @Test func forgetsOldOnes() {
+        let (vehicles, seconds) = tracker([3, 90, 110, 390], frames: frames(0, 400)).arrivals()
+        #expect(vehicles.count == 2)
+        #expect(abs(seconds - 300) < 0.1)
+    }
+
+    @Test func aJumpBackStartsTheCountOver() {
+        let (vehicles, seconds) = tracker([3, 6], frames: frames(50, 60) + frames(0, 5)).arrivals()
+        #expect(vehicles.count == 1)
+        #expect(abs(seconds - 5) < 0.1)
+    }
+}
+
 struct VehicleTrackerTests {
     private func car(_ x: Double, score: Double = 0.8, isCar: Bool = true) -> Detection {
         Detection(box: PixelBox(x1: x, y1: 300, x2: x + 60, y2: 350), score: score, isCar: isCar)

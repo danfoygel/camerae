@@ -53,6 +53,20 @@ struct VehicleTrack: Sendable {
               clear[clear.count - 1].time - clear[0].time >= 0.5 else { return nil }
         return clear
     }
+
+    /// Where it came from and got to, if it drove at least its own length. Any vehicle, measured or not.
+    var passage: Passage? {
+        let first = rows[0], last = rows[rows.count - 1]
+        let size = median(rows.map { max($0.box.width, $0.box.height) })
+        guard hypot(last.box.midX - first.box.midX, last.box.y2 - first.box.y2) > size else { return nil }
+        return Passage(from: first.box, to: last.box, start: first.time)
+    }
+
+    struct Passage: Sendable {
+        var from, to: PixelBox
+        /// When it was first seen.
+        var start: Double
+    }
 }
 
 /// Follows vehicles between frames, and keeps the recent ones that are good for measuring speed.
@@ -63,11 +77,21 @@ public struct VehicleTracker: Sendable {
     static let newScore = 0.5, clearScore = 0.4
     /// Vehicles kept for fitting. Older ones make way.
     static let kept = 250
+    /// Seconds without being seen before a vehicle has gone.
+    static let gone = 0.4
+    /// Seconds it takes to find the vehicles that were there already when watching started.
+    static let settling = 0.5
+    /// Traffic changes, so only the last few minutes count.
+    static let recent = 300.0
 
     public let width, height: Double
     private(set) var live: [VehicleTrack] = []
     private(set) var done: [VehicleTrack] = []
     private var nextID = 0
+    /// Recent vehicles that have gone, for counting. Unlike `done`, trucks and partly hidden cars too.
+    private var passed: [VehicleTrack.Passage] = []
+    /// When frames came in. Between these, vehicles went by unseen.
+    private var watched: [ClosedRange<Double>] = []
 
     public init(width: Double, height: Double) {
         (self.width, self.height) = (width, height)
@@ -76,10 +100,12 @@ public struct VehicleTracker: Sendable {
     /// Adds a frame's detections. Returns each one's vehicle, if it belongs to one.
     public mutating func add(_ found: [Detection], at time: Double) -> [Int?] {
         // A jump back in time starts over; vehicles unseen for a while have gone.
-        let gone = live.filter { time - $0.rows.last!.time > 0.4 || time <= $0.rows.last!.time }
+        let gone = live.filter { time - $0.rows.last!.time > Self.gone || time <= $0.rows.last!.time }
         live.removeAll { track in gone.contains { $0.id == track.id } }
         done += gone.filter { $0.clearRows != nil }
         if done.count > Self.kept { done.removeFirst(done.count - Self.kept) }
+        passed += gone.compactMap(\.passage)
+        watch(at: time)
 
         var pairs: [(cost: Double, track: Int, found: Int)] = []
         for (n, track) in live.enumerated() {
@@ -113,12 +139,32 @@ public struct VehicleTracker: Sendable {
         return ids
     }
 
+    private mutating func watch(at time: Double) {
+        if let last = watched.last, time < last.upperBound { (watched, passed) = ([], []) }
+        if let last = watched.last, time - last.upperBound <= Self.gone {
+            watched[watched.count - 1] = last.lowerBound...time
+        } else {
+            watched.append(time...time)
+        }
+        watched.removeAll { $0.upperBound < time - Self.recent }
+        passed.removeAll { $0.start < time - Self.recent }
+    }
+
+    /// Vehicles that came into view in the last few minutes, and how many seconds of that time were watched.
+    func arrivals() -> (vehicles: [VehicleTrack.Passage], seconds: Double) {
+        let start = (watched.last?.upperBound ?? 0) - Self.recent
+        let vehicles = (passed + live.compactMap(\.passage)).filter { vehicle in
+            vehicle.start >= start && !watched.contains { (0...Self.settling).contains(vehicle.start - $0.lowerBound) }
+        }
+        return (vehicles, watched.reduce(0) { $0 + $1.upperBound - max($1.lowerBound, start) })
+    }
+
     private func append(_ found: [Detection], _ index: Int, at time: Double, to track: inout VehicleTrack) {
         track.seen += 1
         if found[index].isCar { track.cars += 1 }
         track.rows.append(.init(time: time, box: found[index].box, isClear: isClear(found, index)))
-        // A car stopped for minutes doesn't need every frame.
-        if track.rows.count > 600 { track.rows = Swift.stride(from: 1, to: track.rows.count, by: 2).map { track.rows[$0] } }
+        // A car stopped for minutes doesn't need every frame, but does need its first: that's when it came.
+        if track.rows.count > 600 { track.rows = Swift.stride(from: 0, to: track.rows.count, by: 2).map { track.rows[$0] } }
     }
 
     private func isClear(_ found: [Detection], _ index: Int) -> Bool {
