@@ -16,6 +16,9 @@ public struct SpeedEstimate: Sendable {
         /// Where the true middle speed probably is. Narrows as cars pass.
         public var range: ClosedRange<Double>
         public var score: Double
+        /// Cars, trucks and buses that came by, over the last few minutes. Rough: the detector misses some, and
+        /// counts one again that was hidden for a moment. Nil at first.
+        public var vehiclesPerMinute: Double?
 
         public var confidence: Confidence { score >= 0.5 ? .high : score < 0.2 ? .low : .medium }
     }
@@ -31,8 +34,8 @@ public struct SpeedEstimate: Sendable {
     static let fewestOneWay = 5
     /// Below this, cars brake and stop, so don't expect steady speeds.
     private static let jam = 35 / 2.23694
-    /// Traffic changes, so only cars from the last few minutes count toward the speed.
-    private static let recent = 300.0
+    /// Watched for less than this many seconds, a vehicle more or less changes the count too much.
+    static let shortestCount = 10.0
 
     /// Nil until enough cars have passed. Takes a moment, so not on the main thread. `previous`, from
     /// the same view, saves searching for the camera from scratch.
@@ -59,10 +62,11 @@ public struct SpeedEstimate: Sendable {
         var motions = measure(p)
         let (axis, crosses) = Self.axis(motions)
         let way = motions.map { cos($0.heading - axis) < 0 ? 1 : 0 }
+        let flow = Self.flow(tracker, pose: CameraPose(p, width: width, height: height), axis: axis)
         let parked = stopped.map { Self.way(of: $0, among: tracks, way) }
         let newest = (tracks + stopped).compactMap(\.last?.time).max()!
-        let current = tracks.map { newest - $0[$0.count - 1].time < Self.recent }
-        let halted = [0, 1].map { d in zip(parked, stopped).filter { $0 == d && newest - $1[$1.count - 1].time < Self.recent }.count }
+        let current = tracks.map { newest - $0[$0.count - 1].time < VehicleTracker.recent }
+        let halted = [0, 1].map { d in zip(parked, stopped).filter { $0 == d && newest - $1[$1.count - 1].time < VehicleTracker.recent }.count }
 
         /// The middle speed one way, with stopped cars counting as 0.
         func typical(_ speeds: [Double], _ way: [Int], _ current: [Bool], _ d: Int) -> Double {
@@ -126,7 +130,8 @@ public struct SpeedEstimate: Sendable {
             let width = 1.64 * (spread * spread + risk * risk + held * held / 4 + doubt * doubt).squareRoot()
             let heading: Heading = crosses ? (d == 0 ? .right : .left) : (d == 0 ? .away : .toward)
             return Direction(heading: heading, cars: count, speed: speed,
-                             range: speed * exp(-width)...speed * exp(width), score: score)
+                             range: speed * exp(-width)...speed * exp(width), score: score,
+                             vehiclesPerMinute: flow?[d])
         }
     }
 
@@ -195,6 +200,14 @@ public struct SpeedEstimate: Sendable {
         let angle = atan2(y, x) / 2
         if abs(sin(angle)) > 0.35 { return (sin(angle) > 0 ? angle : angle + .pi, false) }
         return (cos(angle) > 0 ? angle : angle + .pi, true)
+    }
+
+    /// Vehicles a minute each way: along `axis`, a direction on the road, and against it.
+    static func flow(_ tracker: VehicleTracker, pose: CameraPose, axis: Double) -> [Double]? {
+        let (vehicles, seconds) = tracker.arrivals()
+        guard seconds >= shortestCount else { return nil }
+        let along = vehicles.count { (pose.heading(from: $0.from, to: $0.to) * SIMD2(cos(axis), sin(axis))).sum() >= 0 }
+        return [along, vehicles.count - along].map { Double($0) * 60 / seconds }
     }
 
     /// Which way a stopped car faces: the way most cars drive where it stands.

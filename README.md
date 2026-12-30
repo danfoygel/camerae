@@ -222,8 +222,8 @@ button, model or speed estimator, which `tools/check_release_build.sh` checks.
   frame on screen, since finding vehicles takes longer than a frame. A vehicle gets its box the second time it's seen.
 - **What it misses**: many distant cars and those packed together in heavy traffic. Tested only on daytime video.
 - **Speeds**: each box shows its vehicle's speed, and a badge shows the middle speed each way (up is away from the
-  camera), its likely range and how many cars it's from. The dot is the confidence: green high, yellow medium, gray low.
-  See "Vehicle speeds" below.
+  camera), its likely range, how many cars it's from and about how many vehicles go by a minute. The dot is the
+  confidence in the speed: green high, yellow medium, gray low. See "Vehicle speeds" and "Vehicles a minute" below.
 - **The model**: `VehicleDetector.mlpackage` (27 MB, Apache 2.0) comes from `App/VehicleBoxes/convert_model.py`.
 
 ### Vehicle speeds
@@ -251,6 +251,15 @@ Checked against lane dashes, a known 48 ft apart, with the app's own detector (D
 
 - **Flat, zoomed-in views** often read 25-50% low, which looks like a slowdown. They nearly always get a gray dot.
 - **Not tested**: real traffic jams, night and rain.
+
+### Vehicles a minute
+
+Each way's count is of the cars, trucks and buses that came into view over the last 5 minutes, or since watching started
+(shown after 10 seconds). Those in view at the start don't count, nor does time when no frames came in.
+
+It's rough, so it's shown as "~59/min". The detector misses vehicles, and one that's hidden for a moment counts twice.
+On three 44-second clips of rainy or dark freeways (December 2026), the side driving away came out 8-12% above a count
+by eye, but one side facing the camera, lost in headlight glare, at under half. Daytime video hasn't been checked.
 
 ## Data sources and caveats
 
