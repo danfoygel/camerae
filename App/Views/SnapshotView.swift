@@ -15,6 +15,7 @@ struct SnapshotView: View {
     @Environment(FeedHealth.self) private var health
     @State private var image: UIImage?
     @State private var failed = false
+    @State private var viewID = UUID()
 
     var body: some View {
         ZStack {
@@ -36,6 +37,7 @@ struct SnapshotView: View {
         }
         .clipped()
         .task(id: camera.snapshotURL) { await refreshLoop() }
+        .onDisappear { health.viewDisappeared(viewID) }
     }
 
     private func refreshLoop() async {
@@ -68,7 +70,7 @@ struct SnapshotView: View {
     /// An image already on screen stays up; with none, the badges need to know.
     private func loadFailed() {
         failed = image == nil
-        if failed { health.recordNoImage(camera.id) }
+        if failed { health.recordNoImage(camera.id, in: viewID) }
     }
 
     /// Decodes and classifies off the main actor.

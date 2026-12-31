@@ -1,3 +1,4 @@
+import Foundation
 import Observation
 
 /// Cameras whose latest snapshot was a DOT "camera unavailable" image rather than a frame, and
@@ -6,15 +7,21 @@ import Observation
 final class FeedHealth {
     private var offline: Set<String> = []
 
-    private var imageless: Set<String> = []
+    /// The snapshot views with nothing to show, by camera. A camera can be on screen in two at once
+    /// (the route row under the full-screen view), so each one's report ends with it.
+    private var imageless: [String: Set<UUID>] = [:]
 
-    /// True after a load failed with no earlier image on screen.
+    /// True while a view's load has failed with no earlier image on screen.
     func hasNoImage(_ cameraID: String) -> Bool {
-        imageless.contains(cameraID)
+        imageless[cameraID]?.isEmpty == false
     }
 
-    func recordNoImage(_ cameraID: String) {
-        imageless.insert(cameraID)
+    func recordNoImage(_ cameraID: String, in view: UUID) {
+        imageless[cameraID, default: []].insert(view)
+    }
+
+    func viewDisappeared(_ view: UUID) {
+        for cameraID in imageless.keys { imageless[cameraID]?.remove(view) }
     }
 
     func isOffline(_ cameraID: String) -> Bool {
@@ -22,7 +29,7 @@ final class FeedHealth {
     }
 
     func record(_ cameraID: String, offline isOffline: Bool) {
-        imageless.remove(cameraID)
+        imageless[cameraID] = nil
         if isOffline {
             offline.insert(cameraID)
         } else {

@@ -202,7 +202,7 @@ struct ExpandedMedia: View {
         .overlay(alignment: .bottomLeading) {
             // An offline snapshot already says so; this is for a dead stream beside a working camera.
             if camera.hlsURL != nil && isActive && playback.status == .failed && !health.isOffline(camera.id)
-                && !health.hasNoImage(camera.id) {
+                && camera.snapshotURL != nil && !health.hasNoImage(camera.id) {
                 Label("Live video unavailable — showing latest image", systemImage: "exclamationmark.triangle")
                     .font(.caption2).padding(6)
                     .background(.ultraThinMaterial, in: .rect(cornerRadius: 6)).padding(6)
