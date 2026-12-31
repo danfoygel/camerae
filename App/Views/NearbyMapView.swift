@@ -282,25 +282,11 @@ private struct NearbyCameraCard: View {
 private struct NearbyCameraDetails: View {
     let camera: Camera
 
-    @Environment(FeedHealth.self) private var health
-    @Environment(LivePlayback.self) private var playback
-
-    /// A stream that is actually playing outranks a stale error snapshot.
-    private var isOffline: Bool {
-        health.isOffline(camera.id) && !(playback.cameraID == camera.id && playback.status == .playing)
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(camera.displayName).font(.subheadline.weight(.semibold)).lineLimit(2)
             HStack(spacing: 6) {
-                if isOffline {
-                    Badge(text: "OFFLINE", color: .orange)
-                } else if camera.hlsURL != nil {
-                    Badge(text: "LIVE", color: .red)
-                } else {
-                    Badge(text: "SNAPSHOT", color: .gray)
-                }
+                StatusBadge(camera: camera)
                 if let place = camera.place {
                     Text(place).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }

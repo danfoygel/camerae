@@ -86,15 +86,7 @@ struct RouteCameraDetails: View {
     let number: Int
     let traffic: TrafficReading?
 
-    @Environment(FeedHealth.self) private var health
-    @Environment(LivePlayback.self) private var playback
-
     private var camera: Camera { view.camera }
-
-    /// A stream that is actually playing outranks a stale error snapshot.
-    private var isOffline: Bool {
-        health.isOffline(camera.id) && !(playback.cameraID == camera.id && playback.status == .playing)
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -104,13 +96,7 @@ struct RouteCameraDetails: View {
             }
             Text(metadata).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             HStack(spacing: 6) {
-                if isOffline {
-                    Badge(text: "OFFLINE", color: .orange)
-                } else if camera.hlsURL != nil {
-                    Badge(text: "LIVE", color: .red)
-                } else {
-                    Badge(text: "SNAPSHOT", color: .gray)
-                }
+                StatusBadge(camera: camera)
                 if site.views.count > 1 {
                     Badge(text: "\(site.views.count) VIEWS", color: .blue)
                 }
@@ -215,7 +201,8 @@ struct ExpandedMedia: View {
         }
         .overlay(alignment: .bottomLeading) {
             // An offline snapshot already says so; this is for a dead stream beside a working camera.
-            if camera.hlsURL != nil && isActive && playback.status == .failed && !health.isOffline(camera.id) {
+            if camera.hlsURL != nil && isActive && playback.status == .failed && !health.isOffline(camera.id)
+                && !health.hasNoImage(camera.id) {
                 Label("Live video unavailable — showing latest image", systemImage: "exclamationmark.triangle")
                     .font(.caption2).padding(6)
                     .background(.ultraThinMaterial, in: .rect(cornerRadius: 6)).padding(6)
@@ -283,6 +270,30 @@ private struct MediaFrame: ViewModifier {
             content
                 .aspectRatio(16 / 9, contentMode: .fit)
                 .clipShape(.rect(cornerRadius: 8))
+        }
+    }
+}
+
+/// What a camera can show now: LIVE, SNAPSHOT (also for a stream that failed) or OFFLINE.
+struct StatusBadge: View {
+    let camera: Camera
+
+    @Environment(FeedHealth.self) private var health
+    @Environment(LivePlayback.self) private var playback
+
+    var body: some View {
+        let isActive = playback.cameraID == camera.id
+        let hasFailed = isActive && playback.status == .failed
+        // A stream that is actually playing outranks a stale error snapshot.
+        let isOffline = health.isOffline(camera.id) && !(isActive && playback.status == .playing)
+        // With the stream dead, a snapshot that can't be had leaves nothing to show.
+        let hasNothing = hasFailed && (camera.snapshotURL == nil || health.hasNoImage(camera.id))
+        if isOffline || hasNothing {
+            Badge(text: "OFFLINE", color: .orange)
+        } else if camera.hlsURL != nil && !hasFailed {
+            Badge(text: "LIVE", color: .red)
+        } else {
+            Badge(text: "SNAPSHOT", color: .gray)
         }
     }
 }

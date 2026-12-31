@@ -53,15 +53,22 @@ struct SnapshotView: View {
             guard (response as? HTTPURLResponse)?.statusCode == 200,
                   let (fresh, isPlaceholder) = await Self.decode(data)
             else {
-                failed = image == nil
+                loadFailed()
                 return
             }
             health.record(camera.id, offline: isPlaceholder)
             image = fresh
             failed = false
         } catch {
-            failed = image == nil
+            // A cancelled load (the view went away) says nothing about the camera.
+            if !Task.isCancelled { loadFailed() }
         }
+    }
+
+    /// An image already on screen stays up; with none, the badges need to know.
+    private func loadFailed() {
+        failed = image == nil
+        if failed { health.recordNoImage(camera.id) }
     }
 
     /// Decodes and classifies off the main actor.
